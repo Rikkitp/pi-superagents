@@ -1,5 +1,11 @@
 /**
- * Skill resolution and caching for subagent extension
+ * Skill resolution and caching for the Superpowers thin extension layer
+ *
+ * Key responsibilities:
+ * - discover skills from project/user `.pi` and `.agents` paths, npm and git
+ *   installed Pi packages, and settings files
+ * - resolve skill contents with mtime-based caching and source prioritization
+ * - gate project-local skill inputs behind the `includeProject` trust option
  */
 
 import { execSync } from "node:child_process";
@@ -8,8 +14,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { loadSkills } from "@earendil-works/pi-coding-agent";
 import { parseFrontmatter } from "../slash/frontmatter.ts";
-import { resolveImplementerSkillSet, resolveRoleSkillSet } from "../execution/superpowers-policy.ts";
-import type { ExecutionRole, ExtensionConfig, WorkflowMode } from "./types.ts";
 
 export type SkillSource = "project" | "user" | "project-package" | "user-package" | "project-settings" | "user-settings" | "extension" | "builtin" | "unknown";
 
@@ -31,22 +35,6 @@ export interface ResolvedSkill {
 	path: string;
 	content: string;
 	source: SkillSource;
-}
-
-export interface ExecutionSkillResolution {
-	skillNames: string[];
-	resolvedSkills: ResolvedSkill[];
-	missingSkills: string[];
-}
-
-/**
- * Convert resolved execution skills into the child-facing published skill list.
- *
- * @param resolvedSkills Skills whose contents were successfully loaded and injected.
- * @returns Skill names shown in `result.skills` / `progress.skills`, or `undefined` when none resolved.
- */
-export function getPublishedExecutionSkills(resolvedSkills: ResolvedSkill[]): string[] | undefined {
-	return resolvedSkills.length > 0 ? resolvedSkills.map((skill) => skill.name) : undefined;
 }
 
 interface SkillCacheEntry {
@@ -83,10 +71,13 @@ const AGENT_DIR = path.join(os.homedir(), ".pi", "agent");
 /**
  * Build PI skill-loader options with explicit cwd and agent-dir values.
  *
+ * Internal helper: keeps the loader call construction stable across PI runtime
+ * versions while callers stay decoupled from the exact option shape.
+ *
  * @param input Project cwd, optional Pi agent directory, and resolved skill paths.
- * @returns Options accepted by PI 0.68 while remaining safe to pass to older runtimes.
+ * @returns Options accepted by current PI runtimes.
  */
-export function buildLoadSkillsOptionsForPi(input: { cwd: string; agentDir?: string; skillPaths: string[] }): PiLoadSkillsCompatOptions {
+function buildLoadSkillsOptions(input: { cwd: string; agentDir?: string; skillPaths: string[] }): PiLoadSkillsCompatOptions {
 	return {
 		cwd: input.cwd,
 		agentDir: input.agentDir ?? AGENT_DIR,
@@ -377,16 +368,6 @@ function collectGitPackageSkillPaths(cwd: string, options: SkillDiscoveryOptions
 	return collectGitPackageSkillPathsFromRoots(roots);
 }
 
-/**
- * Test-only helper that exposes git package skill paths for given install roots.
- *
- * @param gitRoots Explicit git-install roots such as `<agentDir>/git`.
- * @returns De-duplicated skill paths declared by git-installed packages.
- */
-export function buildGitPackageSkillPathsForTest(gitRoots: string[]): string[] {
-	return collectGitPackageSkillPathsFromRoots(gitRoots);
-}
-
 function collectSettingsSkillPaths(cwd: string, options: SkillDiscoveryOptions = {}): string[] {
 	const includeProject = options.includeProject ?? true;
 	const results: string[] = [];
@@ -483,7 +464,7 @@ function getCachedSkills(cwd: string, options: SkillDiscoveryOptions = {}): Cach
 
 	const skillPaths = buildSkillPaths(cwd, { includeProject });
 	const loadSkillsCompat = loadSkills as (options: PiLoadSkillsCompatOptions) => ReturnType<typeof loadSkills>;
-	const loaded = loadSkillsCompat(buildLoadSkillsOptionsForPi({ cwd, skillPaths }));
+	const loaded = loadSkillsCompat(buildLoadSkillsOptions({ cwd, skillPaths }));
 	const dedupedByName = new Map<string, CachedSkillEntry>();
 
 	for (let i = 0; i < loaded.skills.length; i++) {
@@ -579,111 +560,6 @@ export function resolveSkills(skillNames: string[], cwd: string, options: SkillD
 	return { resolved, missing };
 }
 
-/**
- * Resolve the final skill list for one execution after caller-side overrides are applied.
- *
- * Inputs/outputs:
- * - accepts the already-selected skill set for a run, plus workflow/role policy inputs
- * - returns validated skill names, resolved skill contents, and any missing skills
- *
- * Invariants:
- * - `skills: false` disables all configured skills for this execution
- * - Superpowers roles reuse the same validation and implementer-mode injection in sync and async paths
- * - `includeProject` is the project-trust gate for skill inputs; it defaults to `true`
- *   for compatibility, so callers must pass `false` explicitly to suppress
- *   project-local `.pi/skills`, `.agents/skills`, `.pi/settings.json` skill entries,
- *   and project-local package skills when project inputs are not trusted
- *
- * Failure modes:
- * - throws when Superpowers policy rejects the selected skills for the role
- */
-export function resolveExecutionSkills(input: {
-	cwd: string;
-	workflow: WorkflowMode;
-	role: ExecutionRole;
-	config?: ExtensionConfig;
-	useTestDrivenDevelopment?: boolean;
-	skills?: string[] | false;
-	/** Whether project-local skill inputs should be loaded. Defaults to true for compatibility. */
-	includeProject?: boolean;
-}): ExecutionSkillResolution {
-	const discoveryOptions: SkillDiscoveryOptions = { includeProject: input.includeProject ?? true };
-	const configuredSkills = input.skills === false ? [] : (input.skills ?? []);
-	const availableSkills = getAvailableSkillNames(input.cwd, discoveryOptions);
-	const rootOnlySkills = getRootOnlySkillNames(input.cwd, discoveryOptions);
-	const skillNames =
-		input.role === "sp-implementer"
-			? resolveImplementerSkillSet({
-					workflow: input.workflow,
-					useTestDrivenDevelopment: input.useTestDrivenDevelopment ?? true,
-					config:
-						input.config ??
-						{
-							/* empty */
-						},
-					agentSkills: [],
-					stepSkills: configuredSkills,
-					availableSkills,
-					rootOnlySkills,
-				})
-			: resolveRoleSkillSet({
-					workflow: input.workflow,
-					role: input.role,
-					config:
-						input.config ??
-						{
-							/* empty */
-						},
-					agentSkills: [],
-					stepSkills: configuredSkills,
-					availableSkills,
-					rootOnlySkills,
-				});
-	const { resolved, missing } = resolveSkills(skillNames, input.cwd, discoveryOptions);
-	return {
-		skillNames,
-		resolvedSkills: resolved,
-		missingSkills: missing,
-	};
-}
-
-export function buildSkillInjection(skills: ResolvedSkill[]): string {
-	if (skills.length === 0) return "";
-
-	return skills.map((s) => `<skill name="${s.name}">\n${s.content}\n</skill>`).join("\n\n");
-}
-
-export function normalizeSkillInput(input: string | string[] | boolean | undefined): string[] | false | undefined {
-	if (input === false) return false;
-	if (input === true || input === undefined) return undefined;
-	if (Array.isArray(input)) {
-		return [...new Set(input.map((s) => s.trim()).filter((s) => s.length > 0))];
-	}
-	// Guard against JSON-encoded arrays arriving as strings (e.g. '["a","b"]').
-	// Models sometimes serialise the skill parameter as a JSON string instead of
-	// a native array, and naively splitting on "," would embed brackets/quotes
-	// into the skill names, causing resolution to silently fail.
-	const trimmed = input.trim();
-	if (trimmed.startsWith("[")) {
-		try {
-			const parsed = JSON.parse(trimmed) as unknown;
-			if (Array.isArray(parsed)) {
-				return normalizeSkillInput(parsed);
-			}
-		} catch {
-			// Not valid JSON – fall through to comma-split
-		}
-	}
-	return [
-		...new Set(
-			input
-				.split(",")
-				.map((s) => s.trim())
-				.filter((s) => s.length > 0),
-		),
-	];
-}
-
 export function discoverAvailableSkills(
 	cwd: string,
 	options: SkillDiscoveryOptions = {},
@@ -715,28 +591,6 @@ export function resolveAvailableSkill(cwd: string, name: string, options: SkillD
 	const location = resolveSkillPath(name, cwd, options);
 	if (!location) return undefined;
 	return readSkill(name, location.path, location.source);
-}
-
-/**
- * Return the set of skill names currently discoverable for a workspace.
- *
- * Uses the shared cached discovery path so callers can validate overlays
- * without paying for repeated full skill resolution.
- */
-export function getAvailableSkillNames(cwd: string, options: SkillDiscoveryOptions = {}): Set<string> {
-	return new Set(getCachedSkills(cwd, options).map((skill) => skill.name));
-}
-
-/**
- * Return the set of skill names that are scoped as root-only
- * (must not be delegated to bounded roles).
- *
- * @param cwd Current working directory for skill discovery.
- * @returns Set of skill names with scope: root.
- */
-function getRootOnlySkillNames(cwd: string, options: SkillDiscoveryOptions = {}): Set<string> {
-	const skills = getCachedSkills(cwd, options);
-	return new Set(skills.filter((s) => s.scope === "root").map((s) => s.name));
 }
 
 /**

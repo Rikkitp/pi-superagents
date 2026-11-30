@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Removed the hand-written subagent execution core (child launcher, the `subagent` tool, `subagent_done`/`caller_ping` lifecycle, artifact cleanup, and the settings TUI); all subagent execution is now owned by the hard `pi-subagents` dependency. When `pi-subagents` is missing, the extension prints a one-shot install instruction at startup and notifies once per session.
 - Added the `superagents.roleTiers` config key (role agent name -> model tier name). The mapping is reconciled into pi-subagents' `subagents.agentOverrides` in the user Pi settings file at config load, idempotently and without touching foreign settings.
 
 - Migrated to the npm `pi-subagents` package (tight pin `~0.90.0` as a hard dependency) and raised the required Pi version to `>=1.2.0`; the four `@earendil-works` dev dependencies moved to `^1.7.0`.

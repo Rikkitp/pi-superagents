@@ -89,7 +89,7 @@ single final `Review scope: branch` dispatch is allowed.
 
 ## Lifecycle Signals (Internal)
 
-Child processes can emit lifecycle signals (`subagent_done`, `caller_ping`) through internal tools registered through the tool policy. These tools are for bounded role completion signaling and parent request handling; they are not general-purpose delegation tools. Lifecycle signals are consumed by the parent after the child exits.
+Child processes can emit lifecycle signals (`subagent_done`, `caller_ping`) through internal tools owned by the pi-subagents package. These tools are for bounded role completion signaling and parent request handling; they are not general-purpose delegation tools. Lifecycle signals are consumed by the parent after the child exits.
 
 ## Artifacts
 

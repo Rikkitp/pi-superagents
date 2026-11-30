@@ -55,7 +55,7 @@ When Pi starts, the extension shows a notification with the config path and exac
 
 ## No Async Configuration
 
-Execution is strictly synchronous and blocking. There is no `async`, `wait`, `collect`, or `cancel` frontmatter key or config key. Lifecycle tools (`subagent_done`, `caller_ping`) are internal child-only tools registered through policy; they are not user-configurable delegation controls.
+Execution is strictly synchronous and blocking. There is no `async`, `wait`, `collect`, or `cancel` frontmatter key or config key. Child execution and the child lifecycle tools (`subagent_done`, `caller_ping`) are owned by the pi-subagents package; they are not user-configurable delegation controls.
 
 ## Repository Quality Configuration
 
@@ -152,7 +152,7 @@ Configure `superagents.tools` as a global list of tool names or tool extension p
 
 These tools are appended after each role's normal tool policy and de-duplicated while preserving order. The bundled default config provides the common read-only baseline (`read`, `grep`, `find`, `ls`) globally, so built-in role agents only list extra tools such as `bash` or `write` in frontmatter. Existing agent `tools:` frontmatter still defines that agent's baseline extras; `superagents.tools` saves you from repeating common additions. Path-like entries such as `./tools/shared-tool.ts` are passed through Pi's normal extension/tool resolver, so they must resolve under the same rules described for [Extension Allowlist](#extension-allowlist).
 
-Bounded Superpowers roles still cannot receive delegation tools such as `subagent` through this setting; those entries are filtered by policy for bounded roles. Child lifecycle tools (`subagent_done`, `caller_ping`) remain managed by the runtime.
+Bounded Superpowers roles still cannot receive delegation tools such as `subagent` through this setting; those entries are filtered by policy for bounded roles. Child lifecycle tools (`subagent_done`, `caller_ping`) are managed by pi-subagents.
 
 > [!NOTE]
 > Child subagent trust mirroring is governed by [Project Trust](#project-trust): trusted parent contexts launch child Pi with `--approve`; untrusted parent contexts launch child Pi with `--no-approve`.

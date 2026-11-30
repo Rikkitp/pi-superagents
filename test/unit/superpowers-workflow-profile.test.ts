@@ -52,10 +52,10 @@ void describe("Superpowers workflow profile", () => {
 				entrypointAgent: {
 					name: "sp-implement",
 					description: "Implementation entrypoint",
-															command: "sp-implement",
+					command: "sp-implement",
 					entrySkill: "using-superpowers",
 					skills: ["verification-before-completion", "receiving-code-review", "finishing-a-development-branch"],
-																			},
+				},
 			}),
 			{
 				commandName: "sp-implement",
@@ -82,9 +82,9 @@ void describe("Superpowers workflow profile", () => {
 				entrypointAgent: {
 					name: "superpowers-lean",
 					description: "Lean mode",
-															entrySkill: "using-superpowers",
+					entrySkill: "using-superpowers",
 					skills: [],
-																			},
+				},
 			}),
 			{
 				commandName: "superpowers-lean",
@@ -149,9 +149,9 @@ void describe("Superpowers workflow profile", () => {
 			entrypointAgent: {
 				name: "sp-brainstorm",
 				description: "Brainstorm",
-												command: "sp-brainstorm",
+				command: "sp-brainstorm",
 				entrySkill: "brainstorming",
-															},
+			},
 		});
 
 		assert.equal(profile.entrySkill, "brainstorming");
@@ -168,10 +168,10 @@ void describe("Superpowers workflow profile", () => {
 			entrypointAgent: {
 				name: "sp-implement",
 				description: "Implementation entrypoint",
-												command: "sp-implement",
+				command: "sp-implement",
 				entrySkill: "using-superpowers",
 				skills: ["verification-before-completion"],
-															},
+			},
 		});
 
 		assert.equal(profile.entrySkill, "brainstorming"); // explicit param wins
@@ -203,10 +203,10 @@ void describe("Superpowers workflow profile", () => {
 			entrypointAgent: {
 				name: "sp-implement",
 				description: "Implementation entrypoint",
-												command: "sp-implement",
+				command: "sp-implement",
 				entrySkill: "using-superpowers",
 				skills: ["verification-before-completion", "receiving-code-review"],
-															},
+			},
 		});
 		assert.deepEqual(profile.rootLifecycleSkillNames, ["verification-before-completion", "receiving-code-review"]);
 	});
@@ -228,9 +228,9 @@ void describe("Superpowers workflow profile", () => {
 			entrypointAgent: {
 				name: "sp-brainstorm",
 				description: "Brainstorm",
-												command: "sp-brainstorm",
+				command: "sp-brainstorm",
 				entrySkill: "brainstorming",
-															},
+			},
 		});
 
 		assert.equal(profile.entrySkill, "brainstorming");

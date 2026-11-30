@@ -1,12 +1,14 @@
 /**
- * Unit coverage for project and user path resolution.
+ * Unit coverage for project and user skill path resolution.
  *
  * Responsibilities:
  * - verify skills resolve from project-local and user-global `.agents` folders
- * - verify agents resolve from project-local and user-global `.agents` folders
- * - preserve existing path resolution behavior during the src-layout refactor
- * - verify project-local agent discovery is skipped when includeProject is false
+ * - verify project-local skill discovery is skipped when includeProject is false
  *   (Pi project trust policy)
+ *
+ * Note: the agent-discovery coverage was removed with `src/agents/agents.ts`
+ * (replaced by the pi-subagents entrypoint loader); only skill path
+ * resolution remains in this suite.
  */
 
 import * as assert from "node:assert";
@@ -15,35 +17,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, before, describe, test } from "node:test";
 
-interface DiscoveredAgent {
-	name: string;
-	filePath?: string;
-	sessionMode?: string;
-	kind?: string;
-	execution?: string;
-	command?: string;
-	entrySkill?: string;
-	skills?: string[];
-}
-
-interface AgentDiscoveryResult {
-	agents: DiscoveredAgent[];
-	projectAgentsDir: string | null;
-}
-
-interface AgentDiscoveryAllResult {
-	builtin: DiscoveredAgent[];
-	user: DiscoveredAgent[];
-	project: DiscoveredAgent[];
-	projectDir: string | null;
-}
-
 interface ResolvedSkill {
 	path: string;
 }
 
-let discoverAgents: ((cwd: string, options?: { includeProject?: boolean }) => AgentDiscoveryResult) | undefined;
-let discoverAgentsAll: ((cwd: string, options?: { includeProject?: boolean }) => AgentDiscoveryAllResult) | undefined;
 let resolveSkillPath: ((skillName: string, cwd: string, options?: { includeProject?: boolean }) => ResolvedSkill | null | undefined) | undefined;
 let clearSkillCache: (() => void) | undefined;
 let discoverAvailableSkills: ((cwd: string, options?: { includeProject?: boolean }) => Array<{ name: string; source: string; description?: string }>) | undefined;
@@ -63,7 +40,7 @@ const fakeUserAgentsDir = path.join(fakeHomeDir, ".agents");
  */
 function assertModulesLoaded(): void {
 	if (moduleLoadError) throw moduleLoadError;
-	if (!discoverAgents || !discoverAgentsAll || !resolveSkillPath || !clearSkillCache || !discoverAvailableSkills) {
+	if (!resolveSkillPath || !clearSkillCache || !discoverAvailableSkills) {
 		throw new Error("Path resolution test modules were not initialized.");
 	}
 }
@@ -75,7 +52,6 @@ before(async () => {
 	process.env.USERPROFILE = fakeHomeDir;
 
 	try {
-		({ discoverAgents, discoverAgentsAll } = await import("../../src/agents/agents.ts"));
 		({ resolveSkillPath, clearSkillCache, discoverAvailableSkills } = await import("../../src/shared/skills.ts"));
 	} catch (error) {
 		moduleLoadError = error;
@@ -92,7 +68,7 @@ after(() => {
 	fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
-void describe("Path resolution for .agents and ~/.agents", () => {
+void describe("Path resolution for .agents and ~/.agents skills", () => {
 	void test("should resolve skills in .agents/skills", () => {
 		assertModulesLoaded();
 
@@ -125,164 +101,6 @@ void describe("Path resolution for .agents and ~/.agents", () => {
 		}
 		assert.ok(resolved);
 		assert.strictEqual(resolved?.path, path.join(userSkillsDir, "test-skill-2.md"));
-	});
-
-	void test("should resolve agents in .agents", () => {
-		assertModulesLoaded();
-
-		const agentsDir = path.join(cwdDir, ".agents");
-		fs.mkdirSync(agentsDir, { recursive: true });
-		fs.writeFileSync(path.join(agentsDir, "test-agent-1.md"), "---\nname: test-agent-1\ndescription: Test agent\n---\nAgent content");
-
-		const result = discoverAgentsAll!(cwdDir);
-		const agent = result.project.find((candidate) => candidate.name === "test-agent-1");
-		assert.ok(agent);
-		assert.strictEqual(agent?.filePath, path.join(agentsDir, "test-agent-1.md"));
-	});
-
-	void test("should resolve agents in ~/.agents", () => {
-		assertModulesLoaded();
-
-		const userAgentsDir = fakeUserAgentsDir;
-		fs.mkdirSync(userAgentsDir, { recursive: true });
-		fs.writeFileSync(path.join(userAgentsDir, "test-agent-2.md"), "---\nname: test-agent-2\ndescription: Test agent\n---\nAgent content");
-
-		const result = discoverAgentsAll!(cwdDir);
-		const agent = result.user.find((candidate) => candidate.name === "test-agent-2");
-		assert.ok(agent);
-		assert.strictEqual(agent?.filePath, path.join(userAgentsDir, "test-agent-2.md"));
-	});
-
-	void test("should parse session-mode from project agent frontmatter", () => {
-		assertModulesLoaded();
-
-		const agentsDir = path.join(cwdDir, ".agents");
-		fs.mkdirSync(agentsDir, { recursive: true });
-		fs.writeFileSync(
-			path.join(agentsDir, "test-agent-session-mode.md"),
-			"---\nname: test-agent-session-mode\ndescription: Test agent\nsession-mode: lineage-only\n---\nAgent content",
-		);
-
-		const result = discoverAgentsAll!(cwdDir);
-		const agent = result.project.find((candidate) => candidate.name === "test-agent-session-mode");
-		assert.ok(agent);
-		assert.strictEqual(agent?.sessionMode, "lineage-only");
-	});
-
-	void test("should parse entrypoint agent frontmatter fields", () => {
-		assertModulesLoaded();
-
-		const agentsDir = path.join(cwdDir, ".agents");
-		fs.mkdirSync(agentsDir, { recursive: true });
-		fs.writeFileSync(
-			path.join(agentsDir, "sp-implement.md"),
-			[
-				"---",
-				"name: sp-implement",
-				"description: Interactive implementation entrypoint",
-				"kind: entrypoint",
-				"execution: interactive",
-				"command: sp-implement",
-				"entrySkill: using-superpowers",
-				"skills: verification-before-completion, receiving-code-review",
-				"---",
-				"Entrypoint body",
-			].join("\n"),
-		);
-
-		const result = discoverAgentsAll!(cwdDir);
-		const agent = result.project.find((candidate) => candidate.name === "sp-implement");
-		assert.ok(agent);
-		assert.strictEqual(agent?.kind, "entrypoint");
-		assert.strictEqual(agent?.execution, "interactive");
-		assert.strictEqual(agent?.command, "sp-implement");
-		assert.strictEqual(agent?.entrySkill, "using-superpowers");
-		assert.deepStrictEqual(agent?.skills, ["verification-before-completion", "receiving-code-review"]);
-	});
-
-	void test("should resolve built-in bounded agents with lineage-only session-mode", () => {
-		assertModulesLoaded();
-
-		const boundedAgentNames = ["sp-recon", "sp-research", "sp-implementer", "sp-review", "sp-debug"];
-
-		const result = discoverAgents!(cwdDir);
-		for (const agentName of boundedAgentNames) {
-			const agent = result.agents.find((candidate) => candidate.name === agentName);
-			assert.ok(agent, `expected built-in agent ${agentName}`);
-			assert.strictEqual(agent?.sessionMode, "lineage-only");
-		}
-	});
-
-	void test("should resolve built-in sp-debug with systematic-debugging skill", () => {
-		assertModulesLoaded();
-
-		const result = discoverAgents!(cwdDir);
-		const agent = result.agents.find((candidate) => candidate.name === "sp-debug");
-		assert.ok(agent, "expected built-in sp-debug agent");
-		assert.deepStrictEqual(agent?.skills, ["systematic-debugging"]);
-	});
-
-	void test("skips project agents when project inputs are not trusted", () => {
-		assertModulesLoaded();
-
-		const isolatedCwd = fs.mkdtempSync(path.join(tempRoot, "untrusted-agents-"));
-		const agentsDir = path.join(isolatedCwd, ".agents");
-		fs.mkdirSync(agentsDir, { recursive: true });
-		fs.writeFileSync(path.join(agentsDir, "untrusted-agent.md"), "---\nname: untrusted-agent\ndescription: Untrusted agent\n---\nAgent content");
-
-		const result = discoverAgentsAll!(isolatedCwd, { includeProject: false });
-
-		assert.equal(result.project.length, 0);
-		assert.equal(result.builtin.length > 0, true);
-		assert.strictEqual(result.projectDir, null);
-	});
-
-	void test("includes project agents when project inputs are trusted", () => {
-		assertModulesLoaded();
-
-		const isolatedCwd = fs.mkdtempSync(path.join(tempRoot, "trusted-agents-"));
-		const agentsDir = path.join(isolatedCwd, ".agents");
-		fs.mkdirSync(agentsDir, { recursive: true });
-		fs.writeFileSync(path.join(agentsDir, "trusted-agent.md"), "---\nname: trusted-agent\ndescription: Trusted agent\n---\nAgent content");
-
-		const result = discoverAgentsAll!(isolatedCwd, { includeProject: true });
-		const agent = result.project.find((candidate) => candidate.name === "trusted-agent");
-
-		assert.ok(agent);
-		assert.strictEqual(agent?.filePath, path.join(agentsDir, "trusted-agent.md"));
-	});
-
-	void test("discoverAgents excludes project agent from merged list when project inputs are not trusted", () => {
-		assertModulesLoaded();
-
-		const isolatedCwd = fs.mkdtempSync(path.join(tempRoot, "untrusted-merged-agents-"));
-		const agentsDir = path.join(isolatedCwd, ".agents");
-		fs.mkdirSync(agentsDir, { recursive: true });
-		fs.writeFileSync(path.join(agentsDir, "untrusted-merged-agent.md"), "---\nname: untrusted-merged-agent\ndescription: Untrusted merged agent\n---\nAgent content");
-
-		const result = discoverAgents!(isolatedCwd, { includeProject: false });
-
-		assert.strictEqual(
-			result.agents.find((candidate) => candidate.name === "untrusted-merged-agent"),
-			undefined,
-		);
-		assert.strictEqual(result.projectAgentsDir, null);
-	});
-
-	void test("discoverAgents includes project agent in merged list when project inputs are trusted", () => {
-		assertModulesLoaded();
-
-		const isolatedCwd = fs.mkdtempSync(path.join(tempRoot, "trusted-merged-agents-"));
-		const agentsDir = path.join(isolatedCwd, ".agents");
-		fs.mkdirSync(agentsDir, { recursive: true });
-		fs.writeFileSync(path.join(agentsDir, "trusted-merged-agent.md"), "---\nname: trusted-merged-agent\ndescription: Trusted merged agent\n---\nAgent content");
-
-		const result = discoverAgents!(isolatedCwd, { includeProject: true });
-		const agent = result.agents.find((candidate) => candidate.name === "trusted-merged-agent");
-
-		assert.ok(agent, "expected project agent to be present in merged agents list");
-		assert.strictEqual(agent?.filePath, path.join(agentsDir, "trusted-merged-agent.md"));
-		assert.strictEqual(result.projectAgentsDir, agentsDir);
 	});
 
 	void test("skips project skills when project inputs are not trusted", () => {

@@ -42,7 +42,6 @@ function createState(overrides: Partial<SubagentState> = {}): SubagentState {
 	return {
 		baseCwd: "/tmp",
 		currentSessionId: null,
-		lastUiContext: null,
 		configGate: { blocked: false, diagnostics: [], message: "", configPath: undefined, examplePath: undefined },
 		superpowersActive: false,
 		compactionSizing: null,

@@ -38,8 +38,10 @@ void describe("bounded role agent prompts", () => {
 
 		const body = read("sp-review.md");
 		assert.match(body, /name: sp-review/);
-		assert.match(body, /model: max/);
-		assert.match(body, /session-mode: lineage-only/);
+		assert.match(body, /defaultContext: fresh/);
+		// The max-tier association moved from agent frontmatter to the config roleTiers map.
+		const config = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "default-config.json"), "utf-8")) as { superagents?: { roleTiers?: Record<string, string> } };
+		assert.equal(config.superagents?.roleTiers?.["sp-review"], "max", "sp-review maps to the max tier via roleTiers");
 		assert.match(body, /maxSubagentDepth: 0/);
 		assert.match(body, /Review scope: task/);
 		assert.match(body, /Review scope: re-review/);

@@ -1,9 +1,19 @@
 /**
- * Subagent Tool
+ * Superpowers thin-layer extension entrypoint
  *
+ * Key responsibilities:
+ * - register the two root-session Plannotator review tools (`superpowers_plan_review`,
+ *   `superpowers_spec_review`)
+ * - register `/sp-*` slash commands, the Superpowers opt-in guard, compaction-durability
+ *   handlers, and the direct skill-command input interception
+ * - guard the pi-subagents hard dependency at load and notify once per session on
+ *   `session_start` when it is missing
  *
- * Config file: ~/.pi/agent/extensions/subagent/config.json
- *   { "maxSubagentDepth": 1, "superagents": { "worktrees": { "enabled": true } } }
+ * Important dependencies / side effects:
+ * - `node:fs`/`node:path`/`node:os` for package-root and config-dir resolution
+ * - `./dependency-guard.ts` for the pi-subagents resolution check
+ * - subagent execution itself is owned by the pi-subagents package; this extension
+ *   no longer registers any `subagent` or lifecycle tools
  */
 
 import * as fs from "node:fs";
@@ -12,42 +22,43 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { discoverAgents } from "../agents/agents.ts";
-import { writeLifecycleSignalAtomic } from "../execution/lifecycle-signals.ts";
-import { createSubagentExecutor } from "../execution/subagent-executor.ts";
 import { requestPlannotatorPlanReview } from "../integrations/plannotator.ts";
-import { cleanupAllArtifactDirs, cleanupOldArtifacts, getArtifactsDir } from "../shared/artifacts.ts";
-import { SubagentParams } from "../shared/schemas.ts";
 import { resolveAvailableSkill, resolveSkills } from "../shared/skills.ts";
-import type { SubagentParamsLike } from "../shared/types.ts";
-import { DEFAULT_ARTIFACT_CONFIG, type Details, type SubagentState } from "../shared/types.ts";
+import type { Details, SubagentState } from "../shared/types.ts";
 import { loadEntrypointAgents } from "../slash/entrypoints.ts";
 import { registerSlashCommands } from "../slash/slash-commands.ts";
 import { createSuperpowersPromptDispatcher } from "../superpowers/prompt-dispatch.ts";
 import { buildSuperpowersVisiblePromptSummary } from "../superpowers/root-prompt.ts";
 import { buildResolvedSkillEntryPrompt, parseSkillCommandInput, shouldInterceptSkillCommand } from "../superpowers/skill-entry.ts";
 import { parseSuperpowersWorkflowArgs, resolveSuperpowersRunProfile } from "../superpowers/workflow-profile.ts";
-import { renderSubagentResult } from "../ui/render.ts";
 import { registerCompactionDurabilityHandlers } from "./compaction-durability.ts";
 import { createRuntimeConfigStore } from "./config-store.ts";
+import { canResolvePackage } from "./dependency-guard.ts";
 import { registerSuperpowersOptInGuard } from "./superpowers-opt-in.ts";
 
 /**
- * Derive subagent session base directory from parent session file.
- * If parent session is ~/.pi/agent/sessions/abc123.jsonl,
- * returns ~/.pi/agent/sessions/abc123/ as the base.
- * Callers add runId to create the actual session root: abc123/{runId}/
- * Falls back to a unique temp directory if no parent session.
+ * User-facing one-shot message for the missing pi-subagents hard dependency.
  */
-function getSubagentSessionRoot(parentSessionFile: string | null): string {
-	if (parentSessionFile) {
-		const baseName = path.basename(parentSessionFile, ".jsonl");
-		const sessionsDir = path.dirname(parentSessionFile);
-		return path.join(sessionsDir, baseName);
-	}
-	return fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagent-session-"));
+const PI_SUBAGENTS_MISSING_MESSAGE = "pi-subagents is missing. Install it with: pi install npm:pi-subagents";
+
+/**
+ * Derive interactive entrypoint command names from the bundled entrypoint agents.
+ *
+ * Inputs/outputs:
+ * - loads entrypoint agents from the package `agents-entries` directory
+ * - extracts the command name from agent.command ?? agent.name
+ *
+ * Invariants:
+ * - only bundled (package-root) entrypoint agents are considered
+ *
+ * @param entriesDir Directory containing entrypoint agent markdown files.
+ * @returns Array of interactive entrypoint command names.
+ */
+function discoverEntrypointCommandNames(entriesDir: string): string[] {
+	return loadEntrypointAgents(entriesDir)
+		.map((agent) => agent.command ?? agent.name)
+		.filter((commandName): commandName is string => Boolean(commandName));
 }
 
 /**
@@ -90,25 +101,6 @@ function resolveUserConfigDir(): string {
 	return path.join(os.homedir(), ".pi", "agent", "extensions", "subagent");
 }
 
-/**
- * Derive interactive entrypoint command names from the bundled entrypoint agents.
- *
- * Inputs/outputs:
- * - loads entrypoint agents from the package `agents-entries` directory
- * - extracts the command name from agent.command ?? agent.name
- *
- * Invariants:
- * - only bundled (package-root) entrypoint agents are considered
- *
- * @param entriesDir Directory containing entrypoint agent markdown files.
- * @returns Array of interactive entrypoint command names.
- */
-function discoverEntrypointCommandNames(entriesDir: string): string[] {
-	return loadEntrypointAgents(entriesDir)
-		.map((agent) => agent.command ?? agent.name)
-		.filter((commandName): commandName is string => Boolean(commandName));
-}
-
 const SuperpowersPlanReviewParams = Type.Object({
 	planContent: Type.Optional(
 		Type.String({ description: "Final Superpowers implementation plan content to review. Omit when planFilePath is provided; the file is read instead." }),
@@ -130,27 +122,6 @@ const SuperpowersSpecReviewParams = Type.Object({
 });
 
 /**
- * Parameter schema for the child subagent_done lifecycle tool.
- *
- * Allows child processes to record intentional completion with an optional
- * output-token count for parent-side usage accounting.
- */
-const SubagentDoneParams = Type.Object({
-	outputTokens: Type.Optional(Type.Number({ description: "Optional output-token count reported by the child runtime." })),
-});
-
-/**
- * Parameter schema for the child caller_ping lifecycle tool.
- *
- * Allows child processes to record a concise parent-help request that is
- * surfaced to the parent agent as a `needs_parent` completion envelope.
- */
-const CallerPingParams = Type.Object({
-	message: Type.String({ description: "Concise question or blocked-state message for the parent agent." }),
-	outputTokens: Type.Optional(Type.Number({ description: "Optional output-token count reported by the child runtime." })),
-});
-
-/**
  * Build a text-only tool result for root-session review calls.
  *
  * @param text User-facing tool response text.
@@ -161,20 +132,6 @@ function createTextToolResult(text: string): AgentToolResult<Details> {
 		content: [{ type: "text", text }],
 		details: { mode: "single", results: [] },
 	};
-}
-
-/**
- * Resolve the child session file path required for lifecycle sidecar writes.
- *
- * @returns The PI_SUBAGENT_SESSION environment variable value.
- * @throws When PI_SUBAGENT_SESSION is not set (lifecycle tools only work inside parent-launched subagents).
- */
-function getRequiredChildSessionFile(): string {
-	const sessionFile = process.env.PI_SUBAGENT_SESSION;
-	if (!sessionFile) {
-		throw new Error("PI_SUBAGENT_SESSION is not set; lifecycle tools only work inside parent-launched subagents.");
-	}
-	return sessionFile;
 }
 
 /**
@@ -198,7 +155,7 @@ function commandNameForInterceptedSkill(skillName: string): string | undefined {
 }
 
 /**
- * Register the Superpowers extension surface with Pi.
+ * Register the Superpowers thin-layer extension surface with Pi.
  *
  * @param pi Extension API used to register tools, commands, and lifecycle hooks.
  * @returns Nothing. Registration mutates Pi's runtime extension registry.
@@ -210,7 +167,6 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	const state: SubagentState = {
 		baseCwd: process.cwd(),
 		currentSessionId: null,
-		lastUiContext: null,
 		configGate: { blocked: false, diagnostics: [], message: "", configPath: undefined, examplePath: undefined },
 		superpowersActive: false,
 		compactionSizing: null,
@@ -229,38 +185,11 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	configStore.reloadConfig();
 	state.configGate = configStore.getGateState();
 
-	cleanupAllArtifactDirs(DEFAULT_ARTIFACT_CONFIG.cleanupDays);
-
-	const executor = createSubagentExecutor({
-		state,
-		getConfig: () => configStore.getConfig(),
-		getSubagentSessionRoot,
-		discoverAgents,
-		lifecycleExtensionEntry: fileURLToPath(import.meta.url),
-	});
-
-	/**
-	 * Count the effective number of parallel subagent tasks for status rendering.
-	 *
-	 * @param tasks Parallel task definitions that may include explicit `count` fan-out.
-	 * @returns Total number of concrete task slots implied by the request.
-	 */
-	function effectiveParallelTaskCount(tasks: Array<{ count?: unknown }> | undefined): number {
-		if (!tasks || tasks.length === 0) return 0;
-		return tasks.reduce((total, task) => {
-			const count = typeof task.count === "number" && Number.isInteger(task.count) && task.count >= 1 ? task.count : 1;
-			return total + count;
-		}, 0);
-	}
-
-	/**
-	 * Build a blocking tool result for invalid config.
-	 *
-	 * @param message User-facing config diagnostic message.
-	 * @returns Tool result that refuses execution.
-	 */
-	function configBlockedResult(message: string): AgentToolResult<Details> {
-		return createTextToolResult(message);
+	// Guard the pi-subagents hard dependency at load time; the one-shot console
+	// message fires here, the UI notification fires once per session on session_start.
+	const piSubagentsMissing = !canResolvePackage("pi-subagents");
+	if (piSubagentsMissing) {
+		console.error(PI_SUBAGENTS_MISSING_MESSAGE);
 	}
 
 	/**
@@ -402,100 +331,8 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		},
 	};
 
-	/**
-	 * Child lifecycle tool: subagent_done
-	 *
-	 * Records intentional subagent completion and exits the child run into normal
-	 * process shutdown. Writes an atomic `.exit` sidecar consumed by the parent.
-	 */
-	const subagentDoneTool: ToolDefinition<typeof SubagentDoneParams, Details> = {
-		name: "subagent_done",
-		label: "Subagent Done",
-		description: "Child-only lifecycle tool. Records intentional subagent completion and exits the child run into normal process shutdown.",
-		parameters: SubagentDoneParams,
-		execute(_id, params) {
-			try {
-				writeLifecycleSignalAtomic(getRequiredChildSessionFile(), {
-					type: "done",
-					...(typeof params.outputTokens === "number" ? { outputTokens: params.outputTokens } : {}),
-				});
-				return Promise.resolve(createTextToolResult("Subagent completion signal recorded. Finish your final response now."));
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				return Promise.resolve(createTextToolResult(`Lifecycle tool error: ${message}`));
-			}
-		},
-	};
-
-	/**
-	 * Child lifecycle tool: caller_ping
-	 *
-	 * Asks the parent for clarification and records a needs_parent sidecar consumed
-	 * by the parent result-delivery store. Does not enable further subagent delegation.
-	 */
-	const callerPingTool: ToolDefinition<typeof CallerPingParams, Details> = {
-		name: "caller_ping",
-		label: "Caller Ping",
-		description: "Child-only lifecycle tool. Asks the parent for clarification and records a needs_parent sidecar.",
-		parameters: CallerPingParams,
-		execute(_id, params) {
-			try {
-				writeLifecycleSignalAtomic(getRequiredChildSessionFile(), {
-					type: "ping",
-					name: process.env.PI_SUBAGENT_NAME ?? process.env.PI_SUBAGENT_AGENT,
-					message: params.message,
-					...(typeof params.outputTokens === "number" ? { outputTokens: params.outputTokens } : {}),
-				});
-				return Promise.resolve(createTextToolResult(`Parent help requested: ${params.message}`));
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				return Promise.resolve(createTextToolResult(`Lifecycle tool error: ${message}`));
-			}
-		},
-	};
-
-	const tool: ToolDefinition<typeof SubagentParams, Details> = {
-		name: "subagent",
-		label: "Subagent",
-		description: `Delegate bounded work to Superpowers role subagents.
-
-This is the \`subagent\` tool the Superpowers skills reference (provided by pi-superagents, the pi-subagents-compatible fork). Supports synchronous single, parallel, and forked-context dispatch only — no async, chain, or resume/status workflows.
-
-Use this tool only inside a Superpowers workflow when selected skills call for delegation.
-
-SINGLE: { agent: "sp-recon", task: "Inspect the auth flow" }
-PARALLEL: { tasks: [{ agent: "sp-research", task: "Check config" }, { agent: "sp-review", task: "Review the diff" }] }
-
-Allowed role agents: sp-recon, sp-research, sp-implementer, sp-review, sp-debug.
-When upstream requests resuming the original implementer, pass \`resumeSession: "<prior-implementer-session-file>"\` to continue it synchronously; otherwise omit \`resumeSession\` and follow upstream's implementer selection.
-Bounded role agents are not allowed to call subagents.`,
-		parameters: SubagentParams,
-
-		execute(id, params, signal, onUpdate, ctx) {
-			if (state.configGate.blocked) {
-				return Promise.resolve(configBlockedResult(state.configGate.message));
-			}
-			return executor.execute(id, params as unknown as SubagentParamsLike, signal ?? new AbortController().signal, onUpdate, ctx);
-		},
-
-		renderCall(args, theme) {
-			const isParallel = (args.tasks?.length ?? 0) > 0;
-			const parallelCount = effectiveParallelTaskCount(args.tasks as Array<{ count?: unknown }> | undefined);
-			if (isParallel) return new Text(`${theme.fg("toolTitle", theme.bold("subagent "))}parallel (${parallelCount})`, 0, 0);
-			return new Text(`${theme.fg("toolTitle", theme.bold("subagent "))}${theme.fg("accent", args.agent || "?")}`, 0, 0);
-		},
-
-		renderResult(result, options, theme) {
-			return renderSubagentResult(result, options, theme);
-		},
-	};
-
-	// Register lifecycle tools before subagent so lifecycle tools appear earlier in the tool list
-	pi.registerTool(subagentDoneTool);
-	pi.registerTool(callerPingTool);
 	pi.registerTool(planReviewTool);
 	pi.registerTool(specReviewTool);
-	pi.registerTool(tool);
 	registerSlashCommands(
 		pi,
 		state,
@@ -586,31 +423,13 @@ Bounded role agents are not allowed to call subagents.`,
 		return { action: "handled" as const };
 	});
 
-	pi.on("tool_result", (event, ctx) => {
-		if (event.toolName !== "subagent") return;
-		if (!ctx.hasUI) return;
-		state.lastUiContext = ctx;
-	});
-
-	const cleanupSessionArtifacts = (ctx: ExtensionContext) => {
-		try {
-			const sessionFile = ctx.sessionManager.getSessionFile();
-			if (sessionFile) {
-				cleanupOldArtifacts(getArtifactsDir(sessionFile), DEFAULT_ARTIFACT_CONFIG.cleanupDays);
-			}
-		} catch {
-			// Cleanup failures should not block session lifecycle events.
-		}
-	};
-
 	const resetSessionState = (ctx: ExtensionContext) => {
 		state.baseCwd = ctx.cwd;
 		state.currentSessionId = ctx.sessionManager.getSessionFile() ?? `session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-		state.lastUiContext = ctx;
-		cleanupSessionArtifacts(ctx);
 	};
 
 	let configDiagnosticNotifiedForSession: string | null = null;
+	let dependencyGuardNotifiedForSession: string | null = null;
 
 	pi.on("session_start", (_event, ctx) => {
 		resetSessionState(ctx);
@@ -623,6 +442,10 @@ Bounded role agents are not allowed to call subagents.`,
 		if (state.configGate.message && ctx.hasUI && configDiagnosticNotifiedForSession !== state.currentSessionId) {
 			configDiagnosticNotifiedForSession = state.currentSessionId;
 			ctx.ui.notify(state.configGate.message, state.configGate.blocked ? "error" : "warning");
+		}
+		if (piSubagentsMissing && ctx.hasUI && dependencyGuardNotifiedForSession !== state.currentSessionId) {
+			dependencyGuardNotifiedForSession = state.currentSessionId;
+			ctx.ui.notify(PI_SUBAGENTS_MISSING_MESSAGE, "error");
 		}
 	});
 	pi.on("session_shutdown", () => {

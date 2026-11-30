@@ -3,7 +3,6 @@
  *
  * Responsibilities:
  * - verify invalid config diagnostics are shown on Pi session start
- * - verify execution tools refuse to run while config is blocked
  * - verify session_start notification surfaces diagnostic field names
  * - verify config diagnostic notifications are deduplicated within a session
  */
@@ -140,33 +139,6 @@ void describe("extension config gating", { skip: !available ? "extension not imp
 		process.env.USERPROFILE = home;
 	}
 
-	void it("notifies on session start and blocks subagent execution when config is invalid", async () => {
-		const home = fs.mkdtempSync(path.join(os.tmpdir(), "pi-config-gate-home-"));
-		tempDirs.push(home);
-		setTestHome(home);
-		const extensionDir = path.join(home, ".pi", "agent", "extensions", "subagent");
-		fs.mkdirSync(extensionDir, { recursive: true });
-		fs.writeFileSync(path.join(extensionDir, "config.json"), JSON.stringify({ asyncByDefalt: true }), "utf-8");
-
-		const mock = createPiMock();
-		registerSubagentExtension!(mock.pi as never);
-
-		const notifications: Array<{ message: string; type?: string }> = [];
-		const ctx = createCtx(notifications);
-		mock.emitLifecycle("session_start", { type: "session_start", reason: "startup" }, ctx);
-
-		assert.equal(notifications.length, 1);
-		assert.equal(notifications[0].type, "error");
-		assert.match(notifications[0].message, /pi-superagents is disabled/);
-		assert.match(notifications[0].message, /asyncByDefalt/);
-
-		const result = await mock.tools.get("subagent")!.execute("blocked", { agent: "scout", task: "inspect" }, undefined, undefined, ctx);
-		// AgentToolResult does not include isError; verify the tool responded with non-empty content.
-		const content = (result as { content?: unknown[] }).content;
-		assert.ok(Array.isArray(content) && content.length > 0, "blocked subagent must return non-empty content");
-		assert.match(JSON.stringify(result), /config\.json needs attention/);
-	});
-
 	void it("session_start notification message surfaces diagnostic field names from invalid config", async () => {
 		// The session_start notification is now the primary surface for config diagnostics
 		// (the removed subagent_status tool is no longer available).
@@ -214,27 +186,5 @@ void describe("extension config gating", { skip: !available ? "extension not imp
 		mock.emitLifecycle("session_start", { type: "session_start", reason: "restore" }, ctx);
 
 		assert.equal(notifications.length, 1, "config diagnostic must not be repeated for the same session");
-	});
-
-	void it("subagent tool description bridges the pi-subagents naming gap the skills cite", async () => {
-		// The upstream Superpowers skill (using-superpowers/references/pi-tools.md) tells agents to
-		// "use subagent from pi-subagents". This package is the pi-subagents-compatible fork, so the
-		// tool description must explicitly identify itself as that tool and set correct capability
-		// expectations — otherwise the model hesitates or expects async/chain/resume workflows.
-		const home = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tool-desc-home-"));
-		tempDirs.push(home);
-		setTestHome(home);
-
-		const mock = createPiMock();
-		registerSubagentExtension!(mock.pi as never);
-
-		const tool = mock.tools.get("subagent");
-		assert.ok(tool, "subagent tool must be registered at extension load");
-		const description = (tool as { description?: string }).description ?? "";
-		assert.match(description, /pi-subagents/, "description must reference the pi-subagents package name the skills cite");
-		assert.match(description, /skills reference/, "description must state this is the tool the skills reference");
-		assert.match(description, /no async, chain, or resume/, "description must set correct capability expectations");
-		assert.match(description, /when upstream requests resuming the original implementer/i, "resume guidance must defer implementer selection to upstream");
-		assert.doesNotMatch(description, /For sp-implementer fix loops, pass/, "resume guidance must not make resumeSession unconditional");
 	});
 });

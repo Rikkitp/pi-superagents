@@ -9,7 +9,7 @@
 - **Model Tiers & Command Settings**: Abstract model selection (cheap, balanced, max) for each agent. One model and optional thinking level can be configured per tier. Custom tiers are possible. Models, tier thinking, and command-scoped behavior toggles are configured in `config.json`.
 - **Plannotator Integration**: Optional event bridge to [Plannotator](https://plannotator.ai/) for browser-based spec/plan review and approval (setting).
 - **Worktree Isolation**: Optional git worktree creation for parallel tasks to prevent filesystem conflicts. Worktree-backed parallel children are joined before cleanup; worktree policy is unchanged.
-- **Subagent Extension & Tool Defaults**: Subagents run with implicit Pi extension discovery disabled by default; configure `superagents.extensions` with local paths or Pi `-e` source specs, and `superagents.tools` with shared tool names or tool extension paths. The bundled defaults provide the common read-only tools globally so agent frontmatter only lists role-specific extras.
+- **Subagent Extension & Tool Defaults**: Child subagent execution is owned by the `pi-subagents` package. The `superagents.extensions` and `superagents.tools` keys are still accepted for config compatibility but no longer inject child policy; role agent `tools:`/`skills:` frontmatter (plus `superagents.tools` documentation of the shared read-only baseline) controls child capabilities.
 
 ## Installation
 

@@ -81,7 +81,7 @@ void describe("skill discovery from git packages", () => {
 		const userGitRoot = path.join(tempHome, ".pi", "agent", "git");
 		installGitPackage(userGitRoot, "gitlab.com/example/team-toolkit", "git-recon");
 
-		const names = skillsModule.getAvailableSkillNames(path.join(tempHome, "project"), { includeProject: true });
+		const names = new Set(skillsModule.discoverAvailableSkills(path.join(tempHome, "project"), { includeProject: true }).map((skill) => skill.name));
 		assert.ok(names.has("git-recon"), "expected git package skills in the available set");
 	});
 

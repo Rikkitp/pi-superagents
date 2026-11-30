@@ -62,7 +62,7 @@ function assertPublicConfigSurface(config: Record<string, unknown>, bundledDefau
 		assert.equal("entrySkill" in spImplement, false, "sp-implement should not have entrySkill");
 		assert.equal(spImplement.useSubagents, true);
 		assert.equal(spImplement.useTestDrivenDevelopment, true);
-		assert.equal(spImplement.useBranches, false);
+		assert.equal(spImplement.useBranches, true);
 		assert.equal(spImplement.reviewCadence, "per-task");
 		const spImplementWorktrees = spImplement.worktrees as Record<string, unknown>;
 		assert.equal(spImplementWorktrees.enabled, false);
@@ -126,9 +126,9 @@ void describe("config templates", () => {
 		assertPublicConfigSurface(readConfigFile("config.example.json"), false);
 	});
 
-	void it("keeps direct skill interception opt-in by default", () => {
+	void it("ships direct skill interception defaults for the supported entry skills", () => {
 		const config = readConfigFile("default-config.json");
 		const superagents = config.superagents as Record<string, unknown>;
-		assert.deepEqual(superagents.interceptSkillCommands, []);
+		assert.deepEqual(superagents.interceptSkillCommands, ["brainstorming", "writing-plans"]);
 	});
 });

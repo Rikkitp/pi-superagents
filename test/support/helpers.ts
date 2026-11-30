@@ -126,55 +126,6 @@ export function removeTempDir(dir: string): void {
 		/* empty */
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Agent config factory
-// ---------------------------------------------------------------------------
-
-interface AgentConfig {
-	name: string;
-	description?: string;
-	systemPrompt?: string;
-	model?: string;
-	tools?: string[];
-	extensions?: string[];
-	skills?: string[];
-	thinking?: string;
-	scope?: string;
-	reads?: string[] | false;
-	progress?: boolean;
-	mcpDirectTools?: string[];
-	maxSubagentDepth?: number;
-	sessionMode?: "standalone" | "lineage-only" | "fork";
-}
-
-/**
- * Create minimal agent configs for testing.
- * Each name becomes an agent with no special config.
- */
-export function makeAgentConfigs(names: string[]): AgentConfig[] {
-	return names.map((name) => ({
-		name,
-		description: `Test agent: ${name}`,
-	}));
-}
-
-/**
- * Create an agent config with specific settings.
- */
-export function makeAgent(
-	name: string,
-	overrides: Partial<AgentConfig> = {
-		/* empty */
-	},
-): AgentConfig {
-	return {
-		name,
-		description: `Test agent: ${name}`,
-		...overrides,
-	};
-}
-
 // ---------------------------------------------------------------------------
 // Dynamic module loading with graceful skip
 // ---------------------------------------------------------------------------
@@ -217,49 +168,3 @@ export async function tryImport<T>(specifier: string): Promise<T | null> {
 		throw error;
 	}
 }
-
-/**
- * JSONL event builders for mock pi configuration.
- */
-export const events = {
-	/** Build a message_end event with assistant text */
-	assistantMessage(text: string, model = "mock/test-model"): object {
-		return {
-			type: "message_end",
-			message: {
-				role: "assistant",
-				content: [{ type: "text", text }],
-				model,
-				usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, cost: { total: 0.001 } },
-			},
-		};
-	},
-
-	/** Build a tool_execution_start event */
-	toolStart(
-		toolName: string,
-		args: Record<string, unknown> = {
-			/* empty */
-		},
-	): object {
-		return { type: "tool_execution_start", toolName, args };
-	},
-
-	/** Build a tool_execution_end event */
-	toolEnd(toolName: string): object {
-		return { type: "tool_execution_end", toolName };
-	},
-
-	/** Build a tool_result_end event */
-	toolResult(toolName: string, text: string, isError = false): object {
-		return {
-			type: "tool_result_end",
-			message: {
-				role: "toolResult",
-				toolName,
-				isError,
-				content: [{ type: "text", text }],
-			},
-		};
-	},
-};

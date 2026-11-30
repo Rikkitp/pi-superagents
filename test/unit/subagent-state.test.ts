@@ -14,7 +14,7 @@ void describe("SubagentState compaction-durability fields", () => {
 		const state: SubagentState = {
 			baseCwd: "/tmp",
 			currentSessionId: null,
-			lastUiContext: null,
+
 			configGate: { blocked: false, diagnostics: [], message: "", configPath: undefined, examplePath: undefined },
 			superpowersActive: true,
 			compactionSizing: "full",
@@ -37,7 +37,7 @@ void describe("SubagentState compaction-durability fields", () => {
 		const state: SubagentState = {
 			baseCwd: "/tmp",
 			currentSessionId: null,
-			lastUiContext: null,
+
 			configGate: { blocked: false, diagnostics: [], message: "", configPath: undefined, examplePath: undefined },
 			superpowersActive: false,
 			compactionSizing: null,

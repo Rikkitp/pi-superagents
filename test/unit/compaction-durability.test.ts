@@ -85,7 +85,7 @@ void describe("registerCompactionDurabilityHandlers", () => {
 		return {
 			baseCwd: "/tmp/pi-superagents-compaction-durability-test",
 			currentSessionId: null,
-			lastUiContext: null,
+
 			configGate: { blocked: false, diagnostics: [], message: "", configPath: undefined, examplePath: undefined },
 			superpowersActive: false,
 			compactionSizing: null,
