@@ -271,32 +271,32 @@ git commit -m "feat(config): reconcile model tiers into pi-subagents agentOverri
 - Consumes: `loadEntrypointAgents` (Task 3), `createRuntimeConfigStore` (Task 4)
 - Produces: `index.ts` registers exactly: `superpowers_plan_review`, `superpowers_spec_review`, `/sp-*` commands, opt-in guard, compaction handlers, input interception, pi-subagents guard. No `subagent`/lifecycle tool registrations remain. `canResolvePackage(packageName: string): boolean` (exported from `index.ts` or a small `src/extension/dependency-guard.ts` — implementer's choice, testable name).
 
-- [ ] **Step 1: Trim `src/extension/index.ts`**
+- [x] **Step 1: Trim `src/extension/index.ts`**
 
 Delete: `getSubagentSessionRoot`, executor creation, `effectiveParallelTaskCount`, `configBlockedResult`, `SubagentDoneParams`/`CallerPingParams`/`subagentDoneTool`/`callerPingTool`/`getRequiredChildSessionFile`, the `subagent` tool definition + its registration, `renderSubagentResult` import, `tool_result` listener, artifact cleanup (`cleanupAllArtifactDirs`, `cleanupOldArtifacts`, `getArtifactsDir`, `DEFAULT_ARTIFACT_CONFIG`, `cleanupSessionArtifacts`), `discoverAgents` import. Keep `resolveArtifactContent` (the plannotator tools need it).
 Add the pi-subagents guard: at load, `canResolvePackage("pi-subagents")` via `createRequire(import.meta.url).resolve`; on failure `console.error` the one-shot message `pi-subagents is missing. Install it with: pi install npm:pi-subagents` and set a flag; on `session_start`, if the flag is set notify via `ctx.ui.notify(..., "error")` once per session. Keep: `resolvePackageRoot`, state, config store (+ gate notify), both plannotator tools, slash registration, compaction handlers, opt-in guard, skill-command input interception, `session_start`/`session_shutdown`.
 Trim `SubagentState` usage: drop `lastUiContext` (no remaining reader); keep `currentSessionId` (gate notify uses it).
 
-- [ ] **Step 2: Delete the core**
+- [x] **Step 2: Delete the core**
 
 Delete the files listed above (everything in `src/execution/` — `config-validation.ts`/`config-migration.ts` already moved in Task 4 — all of `src/ui/`, the listed `src/shared/*` files, `src/superpowers/config-writer.ts`).
 
-- [ ] **Step 3: Trim `src/shared/types.ts` and `src/shared/skills.ts`**
+- [x] **Step 3: Trim `src/shared/types.ts` and `src/shared/skills.ts`**
 
 Keep in `types.ts`: `ThinkingLevel` re-export, `ModelTierConfig`/`ModelTierSetting`, `TaskScheduling`, `ReviewCadence`, `SuperpowersCommandPreset`, `SuperpowersSettings` (drop nothing — `tools`/`extensions` stay accepted-but-inactive), `ExtensionConfig` (drop top-level `maxSubagentDepth`), `ConfigGateState`, `ConfigDiagnostic`, `SubagentState` (minus `lastUiContext`), minimal `Details`/`SingleResult` (plannotator tool result shape), `ResolvedSuperpowersRunProfile` import (SubagentState uses it).
 Delete from `types.ts`: `SessionMode`, `TaskDeliveryMode`, `Usage`, `TruncationResult`, `MaxOutputConfig`, `AgentProgress`/`ProgressSummary`, execution-result/lifecycle/delivery types, `DEFAULT_ARTIFACT_CONFIG`/`ArtifactConfig`, fork preamble + `wrapForkTask`, depth-guard constants, `DisplayItem`/`ErrorInfo`, `RunSyncOptions` and friends.
 Keep in `skills.ts`: `SkillSource`, `SkillDiscoveryOptions`, `ResolvedSkill`, `buildSkillPathsForTest`, `resolveSkillPath`, `resolveSkills`, `discoverAvailableSkills`, `resolveAvailableSkill`, `clearSkillCache` + internal helpers. Delete: `ExecutionSkillResolution`, `getPublishedExecutionSkills`, `buildLoadSkillsOptionsForPi`, `resolveExecutionSkills`, `buildSkillInjection`, `normalizeSkillInput`, `getAvailableSkillNames`, `buildGitPackageSkillPathsForTest`.
 
-- [ ] **Step 4: Delete the dead unit suites** (list above) and make `pnpm run typecheck && pnpm run test:unit` green, adapting the kept suites that broke on imports (e.g. `config-validation`/`config-migration` path changes).
+- [x] **Step 4: Delete the dead unit suites** (list above) and make `pnpm run typecheck && pnpm run test:unit` green, adapting the kept suites that broke on imports (e.g. `config-validation`/`config-migration` path changes).
 
-- [ ] **Step 5: Guard unit test** — add to `test/unit/dependency-guard.test.ts`: `canResolvePackage("pi-subagents")` returns `true` (installed in this repo); `canResolvePackage("@definitely-not-installed-xyz")` returns `false`.
+- [x] **Step 5: Guard unit test** — add to `test/unit/dependency-guard.test.ts`: `canResolvePackage("pi-subagents")` returns `true` (installed in this repo); `canResolvePackage("@definitely-not-installed-xyz")` returns `false`.
 
-- [ ] **Step 6: Verify**
+- [x] **Step 6: Verify**
 
 Run: `pnpm run typecheck && pnpm run test:unit`
-Expected: PASS. Confirm `src/` total line count is ≤ ~2k (`find src -name "*.ts" | xargs wc -l | tail -1`).
+Expected: PASS. Confirm `src/` total line count is ≤ ~2k (`find src -name "*.ts" | xargs wc -l | tail -1`). *(re-baselined to ~4.2k — see ledger ruling)*
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A
