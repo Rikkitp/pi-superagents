@@ -74,7 +74,7 @@ void describe("Superpowers skill entry helpers", () => {
 				useTestDrivenDevelopment: true,
 				usePlannotatorReview: true,
 				worktrees: { enabled: false },
-				fork: false,
+
 				rootLifecycleSkillNames: ["verification-before-completion"],
 			},
 			usingSuperpowersSkill: {
@@ -117,7 +117,7 @@ void describe("Superpowers skill entry helpers", () => {
 			useTestDrivenDevelopment: true,
 			usePlannotatorReview: false,
 			worktrees: { enabled: false },
-			fork: false,
+
 			rootLifecycleSkillNames: [],
 		};
 		const skills = new Map([
@@ -170,7 +170,7 @@ void describe("Superpowers skill entry helpers", () => {
 			useTestDrivenDevelopment: true,
 			usePlannotatorReview: false,
 			worktrees: { enabled: false },
-			fork: false,
+
 			rootLifecycleSkillNames: [],
 		};
 		const skills = new Map([
@@ -207,7 +207,7 @@ void describe("Superpowers skill entry helpers", () => {
 			useTestDrivenDevelopment: true,
 			usePlannotatorReview: false,
 			worktrees: { enabled: false },
-			fork: false,
+
 			rootLifecycleSkillNames: ["definitely-missing-skill"],
 		};
 		const skills = new Map([
@@ -246,7 +246,7 @@ void describe("Superpowers skill entry helpers", () => {
 				useTestDrivenDevelopment: true,
 				usePlannotatorReview: false,
 				worktrees: { enabled: false },
-				fork: false,
+
 				rootLifecycleSkillNames: [],
 			},
 		});

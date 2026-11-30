@@ -12,7 +12,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SessionMode } from "../shared/types.ts";
-import { parseFrontmatter } from "./frontmatter.ts";
+import { parseFrontmatter } from "../slash/frontmatter.ts";
 
 const KNOWN_FIELDS = new Set([
 	"name",

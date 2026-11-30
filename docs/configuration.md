@@ -449,7 +449,7 @@ Run implementation through the Superpowers workflow:
 /sp-implement direct update the config
 ```
 
-**Inline tokens:** `lean`, `full`, `tdd`, `direct`, `subagents`, `no-subagents`, `--fork`
+**Inline tokens:** `lean`, `full`, `tdd`, `direct`, `subagents`, `no-subagents`
 
 Root prompts now instruct delegated Superpowers calls to pass the resolved `useTestDrivenDevelopment` value explicitly. This prevents custom commands such as `sp-lean` from accidentally inheriting another command's TDD setting when they delegate to `sp-implementer`. If a direct `subagent` tool call omits the parameter entirely, the runtime does not inject TDD by default.
 

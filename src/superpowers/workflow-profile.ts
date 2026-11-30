@@ -3,7 +3,7 @@
  *
  * Responsibilities:
  * - parse leading workflow tokens from slash command arguments
- * - preserve supported execution flags
+ * - resolve run profiles without the removed --fork flag
  * - merge command preset settings and inline overrides
  * - carry entry skill name and lifecycle skill names for skill-entry flows
  * - resolve task scheduling and per-command review cadence
@@ -12,7 +12,7 @@
  * - none; this module is pure and safe to unit test
  */
 
-import type { AgentConfig } from "../agents/agents.ts";
+import type { EntrypointAgent } from "../slash/entrypoints.ts";
 import type { ExtensionConfig, ReviewCadence, TaskScheduling } from "../shared/types.ts";
 
 export interface SuperpowersWorkflowOverrides {
@@ -23,7 +23,6 @@ export interface SuperpowersWorkflowOverrides {
 export interface ParsedSuperpowersWorkflowArgs {
 	task: string;
 	overrides: SuperpowersWorkflowOverrides;
-	fork: boolean;
 }
 
 export interface ResolvedSuperpowersRunProfile {
@@ -37,30 +36,7 @@ export interface ResolvedSuperpowersRunProfile {
 	useTestDrivenDevelopment?: boolean;
 	usePlannotatorReview?: boolean;
 	worktrees?: { enabled: boolean; root?: string | null };
-	fork: boolean;
 	rootLifecycleSkillNames: string[];
-}
-
-/**
- * Remove supported execution flags from the end of an argument string.
- *
- * @param rawArgs Raw slash command arguments.
- * @returns Cleaned arguments plus extracted flag values.
- */
-function extractExecutionFlags(rawArgs: string): { args: string; fork: boolean } {
-	let args = rawArgs.trim();
-	let fork = false;
-
-	while (true) {
-		if (args.endsWith(" --fork") || args === "--fork") {
-			fork = true;
-			args = args === "--fork" ? "" : args.slice(0, -7).trim();
-			continue;
-		}
-		break;
-	}
-
-	return { args, fork };
 }
 
 /**
@@ -105,8 +81,7 @@ function applyWorkflowToken(token: string, overrides: SuperpowersWorkflowOverrid
  * @returns Parsed workflow args or null when no task remains.
  */
 export function parseSuperpowersWorkflowArgs(rawArgs: string): ParsedSuperpowersWorkflowArgs | null {
-	const { args, fork } = extractExecutionFlags(rawArgs);
-	const words = args.split(/\s+/).filter(Boolean);
+	const words = rawArgs.trim().split(/\s+/).filter(Boolean);
 	const overrides: SuperpowersWorkflowOverrides = {};
 	let index = 0;
 	while (index < words.length && applyWorkflowToken(words[index], overrides)) {
@@ -114,7 +89,7 @@ export function parseSuperpowersWorkflowArgs(rawArgs: string): ParsedSuperpowers
 	}
 	const task = words.slice(index).join(" ").trim();
 	if (!task) return null;
-	return { task, overrides, fork };
+	return { task, overrides };
 }
 
 /**
@@ -139,7 +114,7 @@ export function resolveSuperpowersRunProfile(input: {
 	commandName: string;
 	parsed: ParsedSuperpowersWorkflowArgs;
 	entrySkill?: string;
-	entrypointAgent?: AgentConfig;
+	entrypointAgent?: EntrypointAgent;
 }): ResolvedSuperpowersRunProfile {
 	const preset = resolveCommandPreset(input.config, input.commandName);
 	const entrypointAgent = input.entrypointAgent;
@@ -151,7 +126,6 @@ export function resolveSuperpowersRunProfile(input: {
 		entrySkill,
 		taskScheduling: preset.taskScheduling ?? "sequential",
 		reviewCadence: preset.reviewCadence ?? "per-task",
-		fork: input.parsed.fork,
 		rootLifecycleSkillNames: entrypointAgent?.skills ?? [],
 	};
 

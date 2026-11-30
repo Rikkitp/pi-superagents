@@ -6,7 +6,7 @@
 
 - **Superpowers Workflow**: Proven pipeline for robust AI-assisted development.
 - **Role-Specific Agents**: Thin agents-layer for every phase of the development lifecycle.
-- **Model Tiers & Command Settings**: Abstract model selection (cheap, balanced, max) for each agent. One model and optional thinking level can be configured per tier. Custom tiers are possible. Models, tier thinking, and command-scoped behavior toggles can be changed through the `/sp-settings` TUI.
+- **Model Tiers & Command Settings**: Abstract model selection (cheap, balanced, max) for each agent. One model and optional thinking level can be configured per tier. Custom tiers are possible. Models, tier thinking, and command-scoped behavior toggles are configured in `config.json`.
 - **Plannotator Integration**: Optional event bridge to [Plannotator](https://plannotator.ai/) for browser-based spec/plan review and approval (setting).
 - **Worktree Isolation**: Optional git worktree creation for parallel tasks to prevent filesystem conflicts. Worktree-backed parallel children are joined before cleanup; worktree policy is unchanged.
 - **Subagent Extension & Tool Defaults**: Subagents run with implicit Pi extension discovery disabled by default; configure `superagents.extensions` with local paths or Pi `-e` source specs, and `superagents.tools` with shared tool names or tool extension paths. The bundled defaults provide the common read-only tools globally so agent frontmatter only lists role-specific extras.
@@ -40,8 +40,6 @@ pnpm run install:local
 | `/sp-plan <task>`                | Plan a task with optional Plannotator plan review                     |
 | `/sp-implement <task>`           | Run an implementation task sequentially through the Superpowers flow  |
 | `/sp-implement-parallel <task>`  | Run dependency-ready implementation Tasks in isolated parallel worktrees |
-| `/subagents-status`              | Open active and recent subagent run status                            |
-| `/sp-settings`                   | Open superagents settings                                             |
 
 With `superagents.makeSuperpowersSkillsOptInOnly: true` (default), the automatic `using-superpowers` bootstrap is disabled. Start workflows through `/sp-*` or explicit `/skill:*` commands; other installed skills such as `diagnosing-superpowers` remain available through their own triggers. Set the option to `false` to restore automatic bootstrap.
 

@@ -24,7 +24,6 @@ void describe("SubagentState compaction-durability fields", () => {
 				task: "fix auth",
 				entrySkill: "using-superpowers",
 				taskScheduling: "sequential",
-				fork: false,
 				rootLifecycleSkillNames: ["verification-before-completion"],
 			},
 		};

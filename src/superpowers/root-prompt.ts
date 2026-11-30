@@ -29,7 +29,11 @@ export interface SuperpowersRootPromptInput {
 	useTestDrivenDevelopment?: boolean;
 	usePlannotatorReview?: boolean;
 	worktrees?: { enabled: boolean; root?: string | null };
-	fork: boolean;
+	/**
+	 * Legacy session-fork flag; still accepted while the visible summary emits the
+	 * sessionMode line. Removed entirely in the pi-subagents root-prompt rewrite (Task 6).
+	 */
+	fork?: boolean;
 	taskScheduling?: "sequential" | "parallel";
 	reviewCadence?: ReviewCadence;
 	usingSuperpowersSkill?: SuperpowersRootPromptSkill;

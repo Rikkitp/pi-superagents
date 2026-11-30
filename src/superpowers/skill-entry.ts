@@ -103,7 +103,6 @@ export function buildSkillEntryPromptInput(params: BuildSkillEntryPromptInputPar
 		useTestDrivenDevelopment: params.profile.useTestDrivenDevelopment,
 		usePlannotatorReview: params.profile.usePlannotatorReview,
 		worktrees: params.profile.worktrees,
-		fork: params.profile.fork,
 		taskScheduling: params.profile.taskScheduling,
 		reviewCadence: params.profile.reviewCadence,
 		usingSuperpowersSkill: params.usingSuperpowersSkill,

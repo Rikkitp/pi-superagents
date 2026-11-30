@@ -23,6 +23,7 @@ import { SubagentParams } from "../shared/schemas.ts";
 import { resolveAvailableSkill, resolveSkills } from "../shared/skills.ts";
 import type { SubagentParamsLike } from "../shared/types.ts";
 import { DEFAULT_ARTIFACT_CONFIG, type Details, type SubagentState } from "../shared/types.ts";
+import { loadEntrypointAgents } from "../slash/entrypoints.ts";
 import { registerSlashCommands } from "../slash/slash-commands.ts";
 import { createSuperpowersPromptDispatcher } from "../superpowers/prompt-dispatch.ts";
 import { buildSuperpowersVisiblePromptSummary } from "../superpowers/root-prompt.ts";
@@ -90,24 +91,20 @@ function resolveUserConfigDir(): string {
 }
 
 /**
- * Discover interactive entrypoint command names from agent markdown files.
+ * Derive interactive entrypoint command names from the bundled entrypoint agents.
  *
  * Inputs/outputs:
- * - discovers agents via discoverAgents(cwd, { includeProject })
- * - filters for kind=entrypoint, execution=interactive
- * - extracts command name from agent.command ?? agent.name
+ * - loads entrypoint agents from the package `agents-entries` directory
+ * - extracts the command name from agent.command ?? agent.name
  *
  * Invariants:
- * - only returns command names for agents that have a command field
- * - when includeProject is false, project-local entrypoint agents are not returned
+ * - only bundled (package-root) entrypoint agents are considered
  *
- * @param cwd Current working directory for agent discovery.
- * @param includeProject Whether to include project-local entrypoint agents.
- * @returns Array of discovered interactive entrypoint command names.
+ * @param entriesDir Directory containing entrypoint agent markdown files.
+ * @returns Array of interactive entrypoint command names.
  */
-function discoverEntrypointCommandNames(cwd: string, includeProject: boolean): string[] {
-	return discoverAgents(cwd, { includeProject })
-		.agents.filter((agent) => agent.kind === "entrypoint" && agent.execution === "interactive")
+function discoverEntrypointCommandNames(entriesDir: string): string[] {
+	return loadEntrypointAgents(entriesDir)
 		.map((agent) => agent.command ?? agent.name)
 		.filter((commandName): commandName is string => Boolean(commandName));
 }
@@ -221,9 +218,12 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		rootPromptProfile: null,
 	};
 
+	const packageRoot = resolvePackageRoot(extensionEntryDir);
+	const entriesDir = path.join(packageRoot, "agents-entries");
+
 	// Create runtime config store with callback that uses live session baseCwd
 	// for stale command detection (avoids reliance on process.cwd() which may be wrong)
-	const configStore = createRuntimeConfigStore(resolvePackageRoot(extensionEntryDir), resolveUserConfigDir(), () => discoverEntrypointCommandNames(state.baseCwd, false));
+	const configStore = createRuntimeConfigStore(packageRoot, resolveUserConfigDir(), () => discoverEntrypointCommandNames(entriesDir));
 
 	// Trigger initial load so gate state reflects the session cwd
 	configStore.reloadConfig();
@@ -496,13 +496,7 @@ Bounded role agents are not allowed to call subagents.`,
 	pi.registerTool(planReviewTool);
 	pi.registerTool(specReviewTool);
 	pi.registerTool(tool);
-	registerSlashCommands(
-		pi,
-		state,
-		() => configStore.getConfig(),
-		() => configStore.reloadConfig(),
-		false,
-	);
+	registerSlashCommands(pi, state, () => configStore.getConfig(), entriesDir, () => configStore.reloadConfig());
 	// Register compaction-durability handlers (session_compact, context, agent_settled)
 	// so Superpowers opt-in survives context compaction.
 	registerCompactionDurabilityHandlers(pi, state, { cwd: () => state.baseCwd });
@@ -579,7 +573,6 @@ Bounded role agents are not allowed to call subagents.`,
 				useTestDrivenDevelopment: profile.useTestDrivenDevelopment,
 				usePlannotatorReview: profile.usePlannotatorReview,
 				worktrees: profile.worktrees,
-				fork: profile.fork,
 			}),
 			promptResult.prompt,
 			ctx,

@@ -43,7 +43,6 @@ void describe("Superpowers workflow profile", () => {
 		assert.deepEqual(parsed, {
 			task: "fix auth",
 			overrides: {},
-			fork: false,
 		});
 		assert.deepEqual(
 			resolveSuperpowersRunProfile({
@@ -53,15 +52,10 @@ void describe("Superpowers workflow profile", () => {
 				entrypointAgent: {
 					name: "sp-implement",
 					description: "Implementation entrypoint",
-					kind: "entrypoint",
-					execution: "interactive",
-					command: "sp-implement",
+															command: "sp-implement",
 					entrySkill: "using-superpowers",
 					skills: ["verification-before-completion", "receiving-code-review", "finishing-a-development-branch"],
-					systemPrompt: "Body",
-					source: "builtin",
-					filePath: "/agents/sp-implement.md",
-				},
+																			},
 			}),
 			{
 				commandName: "sp-implement",
@@ -73,7 +67,6 @@ void describe("Superpowers workflow profile", () => {
 				taskScheduling: "sequential",
 				reviewCadence: "per-task",
 				worktrees: { enabled: false },
-				fork: false,
 				rootLifecycleSkillNames: ["verification-before-completion", "receiving-code-review", "finishing-a-development-branch"],
 			},
 		);
@@ -89,14 +82,9 @@ void describe("Superpowers workflow profile", () => {
 				entrypointAgent: {
 					name: "superpowers-lean",
 					description: "Lean mode",
-					kind: "entrypoint",
-					execution: "interactive",
-					entrySkill: "using-superpowers",
+															entrySkill: "using-superpowers",
 					skills: [],
-					systemPrompt: "Body",
-					source: "builtin",
-					filePath: "/agents/superpowers-lean.md",
-				},
+																			},
 			}),
 			{
 				commandName: "superpowers-lean",
@@ -107,7 +95,6 @@ void describe("Superpowers workflow profile", () => {
 				useTestDrivenDevelopment: true, // from inline token
 				taskScheduling: "sequential",
 				reviewCadence: "per-task",
-				fork: false,
 				rootLifecycleSkillNames: [],
 			},
 		);
@@ -135,17 +122,15 @@ void describe("Superpowers workflow profile", () => {
 		});
 	});
 
-	void it("carries fork flags in either order", () => {
+	void it("no longer treats --fork as an execution flag", () => {
 		assert.deepEqual(parseSuperpowersWorkflowArgs("direct fix auth --fork"), {
-			task: "fix auth",
+			task: "fix auth --fork",
 			overrides: { useTestDrivenDevelopment: false },
-			fork: true,
 		});
 	});
 
 	void it("returns null when only workflow tokens are provided", () => {
 		assert.equal(parseSuperpowersWorkflowArgs("direct no-subagents"), null);
-		assert.equal(parseSuperpowersWorkflowArgs("--fork"), null);
 		assert.equal(parseSuperpowersWorkflowArgs(""), null);
 	});
 
@@ -164,14 +149,9 @@ void describe("Superpowers workflow profile", () => {
 			entrypointAgent: {
 				name: "sp-brainstorm",
 				description: "Brainstorm",
-				kind: "entrypoint",
-				execution: "interactive",
-				command: "sp-brainstorm",
+												command: "sp-brainstorm",
 				entrySkill: "brainstorming",
-				systemPrompt: "Body",
-				source: "builtin",
-				filePath: "/agents/sp-brainstorm.md",
-			},
+															},
 		});
 
 		assert.equal(profile.entrySkill, "brainstorming");
@@ -188,15 +168,10 @@ void describe("Superpowers workflow profile", () => {
 			entrypointAgent: {
 				name: "sp-implement",
 				description: "Implementation entrypoint",
-				kind: "entrypoint",
-				execution: "interactive",
-				command: "sp-implement",
+												command: "sp-implement",
 				entrySkill: "using-superpowers",
 				skills: ["verification-before-completion"],
-				systemPrompt: "Body",
-				source: "builtin",
-				filePath: "/agents/sp-implement.md",
-			},
+															},
 		});
 
 		assert.equal(profile.entrySkill, "brainstorming"); // explicit param wins
@@ -228,15 +203,10 @@ void describe("Superpowers workflow profile", () => {
 			entrypointAgent: {
 				name: "sp-implement",
 				description: "Implementation entrypoint",
-				kind: "entrypoint",
-				execution: "interactive",
-				command: "sp-implement",
+												command: "sp-implement",
 				entrySkill: "using-superpowers",
 				skills: ["verification-before-completion", "receiving-code-review"],
-				systemPrompt: "Body",
-				source: "builtin",
-				filePath: "/agents/sp-implement.md",
-			},
+															},
 		});
 		assert.deepEqual(profile.rootLifecycleSkillNames, ["verification-before-completion", "receiving-code-review"]);
 	});
@@ -258,14 +228,9 @@ void describe("Superpowers workflow profile", () => {
 			entrypointAgent: {
 				name: "sp-brainstorm",
 				description: "Brainstorm",
-				kind: "entrypoint",
-				execution: "interactive",
-				command: "sp-brainstorm",
+												command: "sp-brainstorm",
 				entrySkill: "brainstorming",
-				systemPrompt: "Body",
-				source: "builtin",
-				filePath: "/agents/sp-brainstorm.md",
-			},
+															},
 		});
 
 		assert.equal(profile.entrySkill, "brainstorming");
