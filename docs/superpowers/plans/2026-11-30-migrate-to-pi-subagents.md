@@ -50,18 +50,18 @@
 - Consumes: nothing
 - Produces: `pi-subagents` importable in `node_modules`; Appendix A answers used by Tasks 4, 6, 8
 
-- [ ] **Step 1: Edit `package.json`**
+- [x] **Step 1: Edit `package.json`**
 
 Add to `dependencies`: `"pi-subagents": "~0.90.0"`.
 Set `peerDependencies["@earendil-works/pi-coding-agent"]` to `">=1.2.0"`.
 Bump all four `@earendil-works/*` `devDependencies` to `^1.7.0`.
 
-- [ ] **Step 2: Install**
+- [x] **Step 2: Install**
 
 Run: `pnpm install`
 Expected: resolves `pi-subagents@0.90.x` without peer conflicts.
 
-- [ ] **Step 3: Verify the five upstream shape questions from installed source**
+- [x] **Step 3: Verify the five upstream shape questions from installed source**
 
 Inspect `node_modules/pi-subagents` source (not main-branch docs):
 a. Settings-file key for per-agent model/thinking overrides — expected `subagents.agentOverrides.<agent>.model` / `.thinking`, read from the user Pi settings file (`~/.pi/agent/settings.json`), not pi-subagents' own config file.
@@ -70,16 +70,16 @@ c. Package manifest key that declares bundled agent dirs — expected `pi-subage
 d. `subagent` tool launch schema: exact field names for single vs parallel dispatch, the blocking (non-async) flag, model override field, and how worktree isolation is expressed for parallel runs.
 e. Runtime read path for `agentOverrides` (file + key) as implemented in 0.90.0.
 
-- [ ] **Step 4: Append filled Appendix A to this plan file**
+- [x] **Step 4: Append filled Appendix A to this plan file**
 
 Replace the Appendix A placeholder table rows with the verified values (exact key names + the source file/line that proved them). If a verified value differs from the spec's expectation, record the discrepancy and use the verified value in Tasks 4/6/8.
 
-- [ ] **Step 5: Typecheck**
+- [x] **Step 5: Typecheck**
 
 Run: `pnpm run typecheck`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add package.json pnpm-lock.yaml docs/superpowers/plans/2026-11-30-migrate-to-pi-subagents.md
