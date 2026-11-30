@@ -2,7 +2,7 @@
 
 These are the parameters the **LLM agent** passes when it calls the `subagent` tool. These parameters are used to delegate work to Superpowers role agents.
 
-This reference targets Pi `^0.87.0` and Superpowers `v6.4.1`.
+This reference targets Pi `>=1.2.0` and Superpowers `v6.4.1`.
 
 These parameters apply when an active Superpowers skill delegates through the `subagent` tool. The default `superagents.makeSuperpowersSkillsOptInOnly: true` setting disables the automatic `using-superpowers` bootstrap; `/sp-*`, explicit `/skill:*`, and independently triggered skills can still delegate.
 

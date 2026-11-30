@@ -2,7 +2,7 @@
 
 Skills are specialized instructions loaded from `SKILL.md` files and injected into the agent's system prompt.
 
-This reference targets Pi `^0.87.0` and Superpowers `v6.4.1`.
+This reference targets Pi `>=1.2.0` and Superpowers `v6.4.1`.
 
 Maintenance note: skill discovery helpers are exercised through dynamic tests and plugin entrypoints. `.fallowrc.json` documents the small export surface that remains intentionally available for those dynamic paths.
 

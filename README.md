@@ -18,7 +18,7 @@ pi install npm:@teelicht/pi-superagents
 ```
 
 > [!NOTE]
-> Requires Pi `^0.87.0` and Superpowers v6.4.1+ ([`superpowers` skills](https://skills.sh/obra/superpowers)), installable with `pi install git:github.com/obra/superpowers`.
+> Requires Pi `>=1.2.0` and Superpowers v6.4.1+ ([`superpowers` skills](https://skills.sh/obra/superpowers)), installable with `pi install git:github.com/obra/superpowers`.
 
 On install, the extension creates `config.json` from the bundled defaults and migrates existing configs in place with a timestamped backup. To remove:
 

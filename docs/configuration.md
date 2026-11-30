@@ -2,7 +2,7 @@
 
 `@teelicht/pi-superagents` loads configuration in two layers: **bundled defaults** and **user overrides**.
 
-This reference targets Pi `^0.87.0` and Superpowers `v6.4.1`.
+This reference targets Pi `>=1.2.0` and Superpowers `v6.4.1`.
 
 Bundled defaults ship inside the package and provide sensible baseline values. User overrides live in:
 
