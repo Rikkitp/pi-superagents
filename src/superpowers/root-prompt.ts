@@ -4,7 +4,8 @@
  * Responsibilities:
  * - bootstrap the root session through using-superpowers
  * - express resolved workflow settings in model-readable form
- * - constrain subagent, plan-review, and worktree behavior from resolved config
+ * - constrain pi-subagents `subagent` launch behavior, plan-review, and worktree
+ *   behavior from resolved config
  * - keep Superpowers skill selection authoritative instead of forcing recon first
  * - render entry skill content for brainstorming flows
  * - provide generic Plannotator contract for applicable workflows
@@ -22,6 +23,12 @@ export interface SuperpowersRootPromptSkill {
 	content: string;
 }
 
+/**
+ * Resolved inputs for one Superpowers root-session prompt.
+ *
+ * Fork-free since the pi-subagents migration: the pi-subagents `subagent` tool
+ * has no fork semantics, so no fork flag or sessionMode is carried here.
+ */
 export interface SuperpowersRootPromptInput {
 	task: string;
 	useBranches?: boolean;
@@ -29,11 +36,6 @@ export interface SuperpowersRootPromptInput {
 	useTestDrivenDevelopment?: boolean;
 	usePlannotatorReview?: boolean;
 	worktrees?: { enabled: boolean; root?: string | null };
-	/**
-	 * Legacy session-fork flag; still accepted while the visible summary emits the
-	 * sessionMode line. Removed entirely in the pi-subagents root-prompt rewrite (Task 6).
-	 */
-	fork?: boolean;
 	taskScheduling?: "sequential" | "parallel";
 	reviewCadence?: ReviewCadence;
 	usingSuperpowersSkill?: SuperpowersRootPromptSkill;
@@ -45,7 +47,7 @@ export interface SuperpowersRootPromptInput {
  * Build metadata lines for the root prompt.
  *
  * @param input Resolved Superpowers run profile.
- * @returns Human-readable metadata block.
+ * @returns Human-readable metadata block (no sessionMode — fork was removed in 2.0.0).
  */
 function buildMetadata(input: SuperpowersRootPromptInput): string {
 	const lines: string[] = ['workflow: "superpowers"'];
@@ -56,7 +58,6 @@ function buildMetadata(input: SuperpowersRootPromptInput): string {
 	if (input.worktrees !== undefined) lines.push(`worktrees.enabled: ${input.worktrees.enabled}`);
 	if (input.taskScheduling !== undefined) lines.push(`taskScheduling: ${input.taskScheduling}`);
 	if (input.reviewCadence !== undefined) lines.push(`reviewCadence: ${input.reviewCadence}`);
-	lines.push(`sessionMode: ${input.fork ? "fork" : "lineage-only"}`);
 	return lines.join("\n");
 }
 
@@ -189,26 +190,37 @@ function buildBranchContract(useBranches: boolean): string {
 }
 
 /**
- * Build the delegation contract block.
+ * Build the delegation contract block for the pi-subagents `subagent` tool.
+ *
+ * Describes the pi-subagents 0.90 launch fields: single dispatch `{agent, task}`,
+ * parallel dispatch `{workflow: "parallel", args: {tasks: [...]}}`, blocking
+ * `async: false`, and top-level `model` overrides (omitted during normal
+ * dispatch — tiers arrive via `subagents.agentOverrides`). Superpowers-specific
+ * flags (implementer mode, review-scope markers) ride in the dispatched task
+ * text, not in tool arguments.
  *
  * @param useSubagents Whether subagent delegation is enabled.
+ * @param useTestDrivenDevelopment Whether the active command profile mandates TDD dispatch.
  * @returns Prompt block for delegation policy.
  */
 function buildDelegationContract(useSubagents: boolean, useTestDrivenDevelopment?: boolean): string {
 	if (useSubagents) {
 		return [
 			"Subagent delegation is ENABLED by config.",
-			"When a selected Superpowers skill calls for delegated work, you must use the `subagent` tool rather than doing that delegated work inline.",
+			"When a selected Superpowers skill calls for delegated work, you must use the `subagent` tool (provided by pi-subagents) rather than doing that delegated work inline.",
 			"This applies especially to implementation-plan execution, independent parallel investigations, bounded implementation, review, focused research, and debugging workflows.",
-			"During normal Superpowers dispatch, omit `model` and `tasks[].model`.",
-			"Each built-in role's frontmatter model tier is resolved through the current `superagents.modelTiers` configuration.",
+			"Single dispatch: call `subagent` with `{agent, task}` and pass `async: false` so the call blocks until the child reports back.",
+			"Parallel dispatch: call `subagent` with `{workflow: \"parallel\", args: {tasks: [{agent, task, cwd?, model?}, ...]}}`; results come back in task order.",
+			"During normal Superpowers dispatch, omit model overrides (top-level `model` and per-task `model` entries); built-in role model tiers are resolved through the current `superagents.modelTiers` configuration and arrive via the Pi settings-file key `subagents.agentOverrides`.",
 			"Pass a model override only when the user explicitly requests a one-off override; never infer or invent one.",
 			"This extension runtime policy overrides conflicting generic skill guidance about always specifying a model.",
+			"Superpowers-specific flags ride in the dispatched task text, not in `subagent` tool arguments.",
 			...(useTestDrivenDevelopment !== undefined
 				? [
-						`When delegating, pass \`useTestDrivenDevelopment: ${useTestDrivenDevelopment}\` in every \`subagent\` call so child agents inherit the active command profile explicitly.`,
+						`When dispatching implementation tasks, the task text must begin with the line \`Implementer mode: ${useTestDrivenDevelopment ? "tdd" : "direct"}\`.`,
 					]
 				: []),
+			"Review dispatches carry their review-scope marker lines (for example `Review scope: task`) in the task text for `sp-review`.",
 			"Do not skip subagent delegation merely because you can do the work yourself.",
 			"Stay inline only for clarification, tiny answer-only tasks, unavailable tools, or when delegation is genuinely inappropriate.",
 			"If you do not use a subagent for a non-trivial workflow step, state the concrete reason.",
@@ -246,6 +258,10 @@ function buildPlannotatorReviewContract(usePlannotatorReview: boolean): string {
 /**
  * Build the worktree policy block for the root session.
  *
+ * When enabled, git worktree isolation for parallel runs is performed by
+ * pi-subagents through its `worktree: true` launch field (not by the root
+ * session); when disabled, no worktrees at all.
+ *
  * @param worktreesEnabled Whether Superpowers worktree isolation is enabled.
  * @returns Prompt block that constrains root-session and delegated worktree use.
  */
@@ -253,7 +269,7 @@ function buildWorktreeContract(worktreesEnabled: boolean): string {
 	if (worktreesEnabled) {
 		return [
 			"Worktree isolation is ENABLED by config.",
-			"Parallel Superpowers subagent runs may use the configured git worktree isolation.",
+			"Parallel Superpowers subagent runs get their git worktree isolation from pi-subagents: launch parallel waves with top-level `worktree: true` and let pi-subagents create and clean the managed worktrees.",
 			"Use the `using-git-worktrees` skill only when the active skill workflow explicitly requires root-session worktree setup.",
 		].join("\n");
 	}
@@ -268,6 +284,10 @@ function buildWorktreeContract(worktreesEnabled: boolean): string {
 
 /**
  * Build the task scheduling contract block for the root session.
+ *
+ * The parallel branch references the pi-subagents parallel launch fields
+ * (`workflow: "parallel"` with `args.tasks`) and pi-subagents worktree
+ * isolation; the sequential branch only constrains Task order.
  *
  * @param taskScheduling Configured scheduling mode for Superpowers task execution.
  * @param reviewCadence Configured review timing for the active command.
@@ -289,8 +309,9 @@ function buildTaskSchedulingContract(taskScheduling: "sequential" | "parallel", 
 		"For implementation plans, compose subagent-driven-development, dispatching-parallel-agents, and using-git-worktrees.",
 		"A Task includes all of its Steps. Never dispatch or review individual Steps.",
 		"Build conservative dependency-ready waves of at most 8 Tasks; overlapping or ambiguous Tasks stay sequential.",
+		"Dispatch each ready wave as one parallel `subagent` call: `{workflow: \"parallel\", args: {tasks: [{agent, task, cwd?, model?}, ...]}}`; results come back in task order.",
 		"Parallel scheduling with worktrees enabled is approval to create Task worktrees; do not ask again for every wave.",
-		"Before parallel writers start, create one persistent worktree per Task under the configured worktree root and pass each absolute path as that task's cwd.",
+		"When worktrees are enabled, pi-subagents isolates each parallel wave in a managed git worktree; when a Task must run in a specific location, pass its absolute path as that task's `cwd` in the parallel `args.tasks` entries.",
 		reviewCadence === "final-only"
 			? "Do not dispatch reviewers inside Task waves; wait until every successful Task commit is integrated."
 			: "For each Task, follow the selected upstream SDD workflow and apply the Pi SDD adapter's role and review-scope mapping.",
@@ -323,7 +344,9 @@ function buildTaskTrackingContract(): string {
  *
  * The installed upstream skill owns lifecycle mechanics except where the
  * configured review cadence explicitly narrows review timing. This block maps
- * the resulting flow to Pi role names, review scopes, and session continuation.
+ * the resulting flow to Pi role names and review scopes. There is no session
+ * resume mechanism in pi-subagents: fix rounds always dispatch a fresh
+ * `sp-implementer`.
  *
  * @param reviewCadence Configured review timing for the active command.
  * @returns Prompt block for the local SDD adapter contract.
@@ -340,7 +363,7 @@ function buildSddAdapterContract(reviewCadence: ReviewCadence): string {
 			"- After every Task is complete and integrated, generate the final review package from the recorded final review base through current HEAD and dispatch `sp-review` alone with exactly `Review scope: branch`.",
 			"- `Review scope: branch` means the final whole-plan diff; it does not require a feature branch.",
 			"- When implementation ran on `main`, do not use `git merge-base main HEAD`; it resolves to current HEAD and would produce an empty review diff.",
-			"- If final review finds issues, dispatch a fix implementer and repeat `Review scope: branch` after the fix; stay in the final review phase.",
+			"- If final review finds issues, dispatch a fresh `sp-implementer` with the fix brief and repeat `Review scope: branch` after the fix; there is no resume mechanism; stay in the final review phase.",
 			"- After the final whole-plan review is clean, complete upstream's final cleanup step before invoking `finishing-a-development-branch`.",
 		].join("\n");
 	}
@@ -354,7 +377,7 @@ function buildSddAdapterContract(reviewCadence: ReviewCadence): string {
 		"- Scoped fix re-review: dispatch `sp-review` with exactly `Review scope: re-review`.",
 		"- Final whole-branch review: dispatch `sp-review` with exactly `Review scope: branch`.",
 		"- The upstream reviewer template in the dispatch controls review inputs, boundaries, and output format; the marker only selects the Pi role mode.",
-		"- When upstream requests resuming the original implementer, pass its prior session file through `resumeSession`; otherwise follow upstream's implementer selection.",
+		"- When review finds issues, dispatch a fresh `sp-implementer` with the fix brief — there is no resume mechanism.",
 		"- After the final branch review is clean, complete upstream's final cleanup step before invoking `finishing-a-development-branch`.",
 	].join("\n");
 }
@@ -426,6 +449,7 @@ export function buildSuperpowersRootPrompt(input: SuperpowersRootPromptInput): s
  * The user's actual task is shown first and prominently. The resolved
  * Superpowers config flags appear below as informational context,
  * clearly separated so the user can always see what they asked for.
+ * No sessionMode line is emitted — fork was removed in the 2.0.0 migration.
  *
  * @param input Resolved run profile plus optional skill metadata.
  * @returns Visible summary with the user task and config flags.
@@ -439,7 +463,6 @@ export function buildSuperpowersVisiblePromptSummary(input: SuperpowersRootPromp
 	if (input.worktrees !== undefined) configLines.push(`worktrees.enabled: ${input.worktrees.enabled}`);
 	if (input.taskScheduling !== undefined) configLines.push(`taskScheduling: ${input.taskScheduling}`);
 	if (input.reviewCadence !== undefined) configLines.push(`reviewCadence: ${input.reviewCadence}`);
-	configLines.push(`sessionMode: ${input.fork ? "fork" : "lineage-only"}`);
 
 	return [`Superpowers ▸ ${input.task}`, "", "Config:", configLines.join("\n")].join("\n");
 }

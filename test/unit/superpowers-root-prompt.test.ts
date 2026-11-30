@@ -4,6 +4,9 @@
  * Responsibilities:
  * - verify using-superpowers bootstrap wording
  * - verify delegation-enabled and delegation-disabled contracts
+ * - verify the pi-subagents launch-field dispatch wording (single + parallel)
+ * - verify the task-brief instruction (implementer mode line, review-scope markers)
+ * - verify absence of removed fork/resumeSession/sessionMode wording
  * - verify presence-based contract emission
  * - verify skill entry and lifecycle skill rendering
  * - verify generic Plannotator contract
@@ -24,7 +27,6 @@ void describe("Superpowers root prompt", () => {
 			usePlannotatorReview: true,
 			worktrees: { enabled: true },
 
-			fork: false,
 			usingSuperpowersSkill: {
 				name: "using-superpowers",
 				path: "/skills/using-superpowers/SKILL.md",
@@ -50,7 +52,14 @@ void describe("Superpowers root prompt", () => {
 		assert.match(prompt, /If the tool returns unavailable, show one concise warning/);
 		assert.doesNotMatch(prompt, /exactly once/);
 		assert.match(prompt, /must use the `subagent` tool/);
-		assert.match(prompt, /pass `useTestDrivenDevelopment: true` in every `subagent` call/);
+		assert.match(prompt, /Single dispatch: call `subagent` with `\{agent, task\}`/);
+		assert.match(prompt, /Parallel dispatch: call `subagent` with `\{workflow: "parallel", args: \{tasks:/);
+		assert.match(prompt, /task text must begin with the line `Implementer mode: tdd`/);
+		assert.match(prompt, /review-scope marker lines \(for example `Review scope: task`\)/);
+		assert.doesNotMatch(prompt, /pass `useTestDrivenDevelopment/);
+		assert.doesNotMatch(prompt, /resumeSession/);
+		assert.doesNotMatch(prompt, /no async, chain/i);
+		assert.doesNotMatch(prompt, /sessionMode/);
 		assert.match(prompt, /Worktree isolation is ENABLED/);
 		assert.match(prompt, /Task tracking is the responsibility of the root session/);
 	});
@@ -64,7 +73,6 @@ void describe("Superpowers root prompt", () => {
 			usePlannotatorReview: false,
 			worktrees: { enabled: false },
 
-			fork: true,
 			usingSuperpowersSkill: undefined,
 		});
 
@@ -81,7 +89,7 @@ void describe("Superpowers root prompt", () => {
 		assert.match(prompt, /overrides any skill workflow/);
 		assert.match(prompt, /Do not use the `using-git-worktrees` skill/);
 		assert.match(prompt, /Do not create, switch to, or request git worktrees/);
-		assert.match(prompt, /sessionMode: fork/);
+		assert.doesNotMatch(prompt, /sessionMode/);
 		assert.match(prompt, /using-superpowers could not be resolved/);
 		assert.match(prompt, /Plannotator browser review is DISABLED/);
 		assert.doesNotMatch(prompt, /superpowers_plan_review/);
@@ -93,11 +101,11 @@ void describe("Superpowers root prompt", () => {
 		const prompt = buildSuperpowersRootPrompt({
 			task: "implement auth fix",
 			useSubagents: true,
-			fork: false,
 		});
 
-		assert.match(prompt, /omit `model` and `tasks\[\]\.model`/i);
-		assert.match(prompt, /frontmatter model tier.*current.*modelTiers/i);
+		assert.match(prompt, /During normal Superpowers dispatch, omit model overrides/i);
+		assert.match(prompt, /model tiers.*modelTiers/i);
+		assert.match(prompt, /subagents\.agentOverrides/);
 		assert.match(prompt, /only when the user explicitly requests a one-off override/i);
 		assert.match(prompt, /overrides conflicting.*skill guidance/i);
 	});
@@ -108,7 +116,7 @@ void describe("Superpowers root prompt", () => {
 			useSubagents: true,
 			taskScheduling: "sequential",
 			reviewCadence: "final-only",
-			fork: false,
+			usingSuperpowersSkill: undefined,
 		});
 
 		assert.match(prompt, /reviewCadence: final-only/);
@@ -119,13 +127,13 @@ void describe("Superpowers root prompt", () => {
 		assert.match(prompt, /Review scope: branch/);
 		assert.doesNotMatch(prompt, /Initial task review:/);
 		assert.doesNotMatch(prompt, /Scoped fix re-review:/);
+		assert.doesNotMatch(prompt, /resumeSession/);
 	});
 
 	void it("omits delegation, tdd, branch, worktree contracts when booleans are absent", () => {
 		const prompt = buildSuperpowersRootPrompt({
 			task: "design onboarding",
 			usePlannotatorReview: true,
-			fork: false,
 			usingSuperpowersSkill: {
 				name: "using-superpowers",
 				path: "/skills/using-superpowers/SKILL.md",
@@ -157,7 +165,6 @@ void describe("Superpowers root prompt", () => {
 			useTestDrivenDevelopment: true,
 			usePlannotatorReview: true,
 			worktrees: { enabled: false },
-			fork: false,
 			usingSuperpowersSkill: {
 				name: "using-superpowers",
 				path: "/skills/using-superpowers/SKILL.md",
@@ -186,7 +193,6 @@ void describe("Superpowers root prompt", () => {
 			useSubagents: true,
 			useTestDrivenDevelopment: true,
 			worktrees: { enabled: false },
-			fork: false,
 			usingSuperpowersSkill: {
 				name: "using-superpowers",
 				path: "/skills/using-superpowers/SKILL.md",
@@ -224,7 +230,6 @@ void describe("Superpowers root prompt", () => {
 	void it("omits trigger hints for lifecycle skills that are not assigned", () => {
 		const prompt = buildSuperpowersRootPrompt({
 			task: "implement auth fix",
-			fork: false,
 			usingSuperpowersSkill: {
 				name: "using-superpowers",
 				path: "/skills/using-superpowers/SKILL.md",
@@ -253,7 +258,6 @@ void describe("Superpowers root prompt", () => {
 			useTestDrivenDevelopment: true,
 			usePlannotatorReview: false,
 			worktrees: { enabled: false },
-			fork: true,
 		});
 
 		assert.match(summary, /Superpowers ▸ fix auth/);
@@ -263,7 +267,7 @@ void describe("Superpowers root prompt", () => {
 		assert.match(summary, /useTestDrivenDevelopment: true/);
 		assert.match(summary, /usePlannotatorReview: false/);
 		assert.match(summary, /worktrees\.enabled: false/);
-		assert.match(summary, /sessionMode: fork/);
+		assert.doesNotMatch(summary, /sessionMode/);
 		assert.doesNotMatch(summary, /Required bootstrap skill/);
 		assert.doesNotMatch(summary, /Subagent delegation is/);
 		assert.doesNotMatch(summary, /User Task/);
@@ -273,12 +277,11 @@ void describe("Superpowers root prompt", () => {
 		const summary = buildSuperpowersVisiblePromptSummary({
 			task: "design onboarding",
 			usePlannotatorReview: true,
-			fork: false,
 		});
 
 		assert.match(summary, /Superpowers ▸ design onboarding/);
 		assert.match(summary, /usePlannotatorReview: true/);
-		assert.match(summary, /sessionMode: lineage-only/);
+		assert.doesNotMatch(summary, /sessionMode/);
 		assert.doesNotMatch(summary, /context: fresh/);
 		assert.doesNotMatch(summary, /useBranches/);
 		assert.doesNotMatch(summary, /useSubagents/);

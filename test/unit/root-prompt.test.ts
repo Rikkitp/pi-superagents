@@ -1,8 +1,21 @@
+/**
+ * Unit tests for the root-prompt SDD adapter, task scheduling, and metadata
+ * sections of the Superpowers root prompt.
+ *
+ * Responsibilities:
+ * - verify the per-task SDD adapter contract dispatches fresh implementers
+ *   (no resume mechanism) and the final-only variant
+ * - verify sequential versus parallel task scheduling contracts, including the
+ *   pi-subagents parallel launch fields
+ * - verify visible-summary and metadata emission of taskScheduling
+ * - verify no fork/sessionMode wording leaks into metadata or the summary
+ */
+
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildSuperpowersRootPrompt, buildSuperpowersVisiblePromptSummary } from "../../src/superpowers/root-prompt.ts";
 
-const base = { task: "do the thing", fork: false } as const;
+const base = { task: "do the thing" } as const;
 
 void describe("root prompt SDD adapter contract", () => {
 	void it("emits the upstream-authoritative SDD adapter when useSubagents is true", () => {
@@ -12,8 +25,10 @@ void describe("root prompt SDD adapter contract", () => {
 		assert.match(prompt, /Review scope: task/);
 		assert.match(prompt, /Review scope: re-review/);
 		assert.match(prompt, /Review scope: branch/);
-		assert.match(prompt, /resumeSession/);
-		assert.match(prompt, /upstream requests resuming the original implementer/i);
+		assert.match(prompt, /dispatch a fresh `sp-implementer` with the fix brief/);
+		assert.match(prompt, /there is no resume mechanism/);
+		assert.doesNotMatch(prompt, /resumeSession/);
+		assert.doesNotMatch(prompt, /upstream requests resuming the original implementer/i);
 		assert.match(prompt, /final cleanup step/i);
 		assert.match(prompt, /before invoking.*finishing-a-development-branch/i);
 		assert.doesNotMatch(prompt, /scripts\/task-brief/);
@@ -45,11 +60,12 @@ void describe("root prompt task scheduling contract", () => {
 		assert.match(prompt, /subagent-driven-development/);
 		assert.match(prompt, /dispatching-parallel-agents/);
 		assert.match(prompt, /using-git-worktrees/);
+		assert.match(prompt, /workflow: "parallel", args: \{tasks:/);
 	});
 
-	void it("parallel contract specifies persistent worktrees, complete Tasks, and upstream SDD flow", () => {
+	void it("parallel contract specifies pi-subagents worktree isolation, complete Tasks, and upstream SDD flow", () => {
 		const prompt = buildSuperpowersRootPrompt({ ...base, taskScheduling: "parallel" });
-		assert.match(prompt, /persistent worktree per Task/);
+		assert.match(prompt, /managed git worktree/);
 		assert.match(prompt, /A Task includes all of its Steps\. Never dispatch or review individual Steps/);
 		assert.match(prompt, /scheduling controls Task order and isolation only/i);
 		assert.match(prompt, /follow the selected upstream SDD workflow/i);
@@ -113,5 +129,10 @@ void describe("root prompt metadata task scheduling", () => {
 	void it("includes taskScheduling: sequential in the resolved options metadata", () => {
 		const prompt = buildSuperpowersRootPrompt({ ...base, taskScheduling: "sequential" });
 		assert.match(prompt, /taskScheduling: sequential/);
+	});
+
+	void it("never emits a sessionMode line in metadata or the visible summary", () => {
+		assert.doesNotMatch(buildSuperpowersRootPrompt({ ...base, useSubagents: true }), /sessionMode/);
+		assert.doesNotMatch(buildSuperpowersVisiblePromptSummary({ ...base, useSubagents: true }), /sessionMode/);
 	});
 });
