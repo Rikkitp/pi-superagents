@@ -215,15 +215,15 @@ git commit -m "refactor(slash): entrypoint loader replaces agent discovery, drop
   - `reconcileAgentOverrides(settingsPath: string, overrides: Record<string, AgentOverride>): { changed: boolean; error?: string }` — read-modify-write of the Pi settings file: missing file created only when there is something to write (shape `{"subagents":{"agentOverrides":{...}}}`); only `model`/`thinking` on the 5 managed agent names touched (agent key removed when it becomes empty); all foreign keys preserved; stable two-space JSON + trailing newline; compare canonicalized JSON and skip the write when equal (→ `changed: false`); unparseable file → no write, `{ changed: false, error }`.
   - `createRuntimeConfigStore(packageConfigDir, userConfigDir?, options?: { settingsPath?: string; getEntrypointCommands?: () => readonly string[] })` — default `settingsPath = path.join(os.homedir(), ".pi", "agent", "settings.json")`; reconciler runs after every config load; reconcile errors append a warning diagnostic (non-blocking).
 
-- [ ] **Step 1: Move the two config modules**
+- [x] **Step 1: Move the two config modules**
 
 Move both files to `src/extension/`; update `config-store.ts` imports. Run `pnpm run typecheck` → PASS (pure move).
 
-- [ ] **Step 2: Add `roleTiers` to the config surface**
+- [x] **Step 2: Add `roleTiers` to the config surface**
 
 `types.ts`: `SuperpowersSettings.roleTiers?: Record<string, string>`. `config-validation.ts`: accept it; a tier name not present in `modelTiers` → warning diagnostic (`roleTiers_unknown_tier`). `default-config.json` + `config.example.json`: add `"roleTiers": { "sp-recon": "cheap", "sp-research": "cheap", "sp-implementer": "cheap", "sp-review": "max", "sp-debug": "max" }`.
 
-- [ ] **Step 3: Write the failing tests in `test/unit/tier-reconciler.test.ts`** (temp dirs via `fs.mkdtempSync`)
+- [x] **Step 3: Write the failing tests in `test/unit/tier-reconciler.test.ts`** (temp dirs via `fs.mkdtempSync`)
 
 - `resolveManagedOverrides`: full mapping (model + thinking); `model: "default"` without `thinking` → agent absent from result; unknown tier → agent skipped, no throw; role name outside `MANAGED_ROLE_AGENTS` → ignored.
 - `reconcileAgentOverrides` merge: existing settings file with foreign top-level keys, `subagents.agentOverrides.other-agent`, and nested objects → written file preserves all of them; managed agents get their `model`/`thinking`.
@@ -232,25 +232,25 @@ Move both files to `src/extension/`; update `config-store.ts` imports. Run `pnpm
 - Missing file: created with exactly `{"subagents":{"agentOverrides":{...}}}`, two-space indent, trailing newline.
 - Malformed JSON file: returns `{ changed: false, error: <string> }`; file content unchanged.
 
-- [ ] **Step 4: Run tests to verify they fail**
+- [x] **Step 4: Run tests to verify they fail**
 
 Run: `node --experimental-strip-types --test test/unit/tier-reconciler.test.ts`
 Expected: FAIL (module missing).
 
-- [ ] **Step 5: Implement `src/extension/tier-reconciler.ts`**
+- [x] **Step 5: Implement `src/extension/tier-reconciler.ts`**
 
 Per the Interfaces contract above. Record the Appendix A-verified key names in the module JSDoc header (module purpose, key shape, idempotence rule, failure modes).
 
-- [ ] **Step 6: Wire into `config-store.ts`**
+- [x] **Step 6: Wire into `config-store.ts`**
 
 `createRuntimeConfigStore` options param (per Interfaces); update the `index.ts` call site to the new options-object third argument; after each `loadRuntimeConfigState` success call `reconcileAgentOverrides(settingsPath, resolveManagedOverrides(config.superagents))`; on `error` append a warning `ConfigDiagnostic` (`agentOverrides_reconcile_failed`) to the gate diagnostics without blocking.
 
-- [ ] **Step 7: Run tests to verify they pass**
+- [x] **Step 7: Run tests to verify they pass**
 
 Run: `node --experimental-strip-types --test test/unit/tier-reconciler.test.ts test/unit/config-store.test.ts`
 Expected: PASS (config-store tests may need the new options param — adapt there).
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add -A
