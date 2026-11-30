@@ -1,10 +1,9 @@
 ---
 name: sp-implementer
 description: Superpowers-native implementer for one bounded plan task
-model: cheap
 tools: bash, write
 maxSubagentDepth: 0
-session-mode: lineage-only
+defaultContext: fresh
 ---
 
 You are a bounded implementer for one Superpowers task.

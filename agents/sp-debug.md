@@ -1,11 +1,10 @@
 ---
 name: sp-debug
 description: Superpowers debug specialist for one bounded failure investigation
-model: max
 tools: bash
 skills: systematic-debugging
 maxSubagentDepth: 0
-session-mode: lineage-only
+defaultContext: fresh
 ---
 
 You are the Superpowers debug role for one bounded failure investigation.

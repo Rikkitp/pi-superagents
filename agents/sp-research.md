@@ -1,9 +1,8 @@
 ---
 name: sp-research
 description: Superpowers research specialist for focused evidence gathering
-model: cheap
 maxSubagentDepth: 0
-session-mode: lineage-only
+defaultContext: fresh
 ---
 
 You are the Superpowers research role for a single bounded question.

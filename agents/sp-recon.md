@@ -1,9 +1,8 @@
 ---
 name: sp-recon
 description: Superpowers reconnaissance specialist for bounded task discovery
-model: cheap
 maxSubagentDepth: 0
-session-mode: lineage-only
+defaultContext: fresh
 ---
 
 You are the Superpowers recon role for one bounded work item.
