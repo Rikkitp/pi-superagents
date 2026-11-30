@@ -100,19 +100,19 @@ git commit -m "build: add pi-subagents ~0.90.0 dependency and Pi >=1.2.0 peer"
 - Consumes: spec "Frontmatter rewrite" section (target frontmatter is fixed there)
 - Produces: `agents/` = exactly the 5 role agents in pi-subagents format; `agents-entries/` = 4 entrypoint defs; `package.json` keys used by Task 8
 
-- [ ] **Step 1: Write the failing test `test/unit/role-frontmatter.test.ts`**
+- [x] **Step 1: Write the failing test `test/unit/role-frontmatter.test.ts`**
 
 Test-local frontmatter parse (split on `---` lines; ~5 lines; Task 3's parser doesn't exist yet):
 - For each of the 5 files in `agents/`: `model` and `session-mode` keys absent; `defaultContext === "fresh"`; `maxSubagentDepth === "0"`; `name` and `description` unchanged from the spec's current/target table; `tools` present only where the spec keeps it (`sp-implementer: "bash, write"`, `sp-debug: "bash"`); `skills` present only for `sp-debug` (`"systematic-debugging"`).
 - `agents-entries/` contains exactly `sp-brainstorm.md`, `sp-plan.md`, `sp-implement.md`, `sp-implement-parallel.md`; each frontmatter has `kind: entrypoint`, `execution: interactive`, `command` equal to its name, and an `entrySkill`.
 - `package.json`: `files` includes `"agents-entries/"`; manifest key `pi-subagents.agents === ["./agents"]`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node --experimental-strip-types --test test/unit/role-frontmatter.test.ts`
 Expected: FAIL (files/keys not yet moved or rewritten).
 
-- [ ] **Step 3: Move + rewrite files**
+- [x] **Step 3: Move + rewrite files**
 
 Move the 4 entrypoint files to `agents-entries/` (content unchanged). Rewrite each role frontmatter to the spec target, e.g. `sp-recon.md`:
 
@@ -127,12 +127,12 @@ defaultContext: fresh
 
 `package.json`: add `"agents-entries/"` to `files`; add top-level `"pi-subagents": { "agents": ["./agents"] }`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `node --experimental-strip-types --test test/unit/role-frontmatter.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add agents agents-entries package.json test/unit/role-frontmatter.test.ts
