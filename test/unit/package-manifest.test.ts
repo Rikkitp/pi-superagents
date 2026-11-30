@@ -105,19 +105,19 @@ void describe("package.json manifest", () => {
 		assert.ok(!fs.existsSync(path.resolve("agents/sp-code-review.md")));
 	});
 
-	void it("uses Pi 0.87.0 development dependencies", () => {
+	void it("uses Pi 1.7.0 development dependencies", () => {
 		const packageJson = readPackageJson();
 		const deps = (packageJson.devDependencies as Record<string, string> | undefined) ?? {};
 
-		assert.equal(deps["@earendil-works/pi-agent-core"], "^0.87.0");
-		assert.equal(deps["@earendil-works/pi-ai"], "^0.87.0");
-		assert.equal(deps["@earendil-works/pi-coding-agent"], "^0.87.0");
-		assert.equal(deps["@earendil-works/pi-tui"], "^0.87.0");
+		assert.equal(deps["@earendil-works/pi-agent-core"], "^1.7.0");
+		assert.equal(deps["@earendil-works/pi-ai"], "^1.7.0");
+		assert.equal(deps["@earendil-works/pi-coding-agent"], "^1.7.0");
+		assert.equal(deps["@earendil-works/pi-tui"], "^1.7.0");
 	});
 
-	void it("requires a Pi host that emits agent_settled", () => {
+	void it("requires a Pi host of 1.2.0 or newer", () => {
 		const packageJson = readPackageJson();
 		const peers = (packageJson.peerDependencies as Record<string, string> | undefined) ?? {};
-		assert.equal(peers["@earendil-works/pi-coding-agent"], "^0.87.0");
+		assert.equal(peers["@earendil-works/pi-coding-agent"], ">=1.2.0");
 	});
 });

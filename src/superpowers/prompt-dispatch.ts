@@ -70,7 +70,8 @@ export function createSuperpowersPromptDispatcher(pi: Pick<ExtensionAPI, "on" | 
 
 	if (canInjectHiddenContracts) {
 		maybePi.on?.("before_agent_start", (event) => {
-			if (!isSuperpowersVisibleSummary(event.prompt)) return undefined;
+			// Pi >= 1.7.0 fires user and custom variants; only user events carry `prompt`.
+			if (!("prompt" in event) || !isSuperpowersVisibleSummary(event.prompt)) return undefined;
 			const hiddenContract = pendingHiddenContracts.shift();
 			if (!hiddenContract) return undefined;
 			return {
