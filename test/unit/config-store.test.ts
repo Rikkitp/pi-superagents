@@ -34,6 +34,19 @@ function createTempConfigDir(files: Record<string, string>): string {
 }
 
 /**
+ * Create a throwaway path for a Pi settings file used in store tests.
+ *
+ * Keeps the tier reconciler from ever touching the real
+ * `~/.pi/agent/settings.json` during unit tests.
+ *
+ * @returns Absolute path to a nonexistent settings file in a temp directory.
+ */
+function createSettingsPath(): string {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-config-store-settings-"));
+	return path.join(dir, "settings.json");
+}
+
+/**
  * Create a tempdir containing bundled defaults and an empty user config.
  *
  * @returns Path to the temp directory.
@@ -54,7 +67,7 @@ function createMinimalConfigDir(): string {
 void describe("createRuntimeConfigStore", () => {
 	it("produces a store with getConfig and getGateState accessors", () => {
 		const configDir = createMinimalConfigDir();
-		const store = createRuntimeConfigStore(configDir);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath() });
 		assert.equal(typeof store.getConfig, "function");
 		assert.equal(typeof store.getGateState, "function");
 		assert.equal(typeof store.reloadConfig, "function");
@@ -62,14 +75,14 @@ void describe("createRuntimeConfigStore", () => {
 
 	it("loads runtime config at startup", () => {
 		const configDir = createMinimalConfigDir();
-		const store = createRuntimeConfigStore(configDir);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath() });
 		const config = store.getConfig();
 		assert.ok(config?.superagents?.commands?.["sp-test"]);
 	});
 
 	it("produces a ConfigGateState with diagnostics and paths at startup", () => {
 		const configDir = createMinimalConfigDir();
-		const store = createRuntimeConfigStore(configDir);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath() });
 		const gateState = store.getGateState();
 		assert.equal(gateState.configPath?.endsWith("config.json"), true);
 		assert.equal(gateState.examplePath?.endsWith("config.example.json"), true);
@@ -78,7 +91,7 @@ void describe("createRuntimeConfigStore", () => {
 
 	it("produces a ConfigGateState that is NOT blocked when config is valid", () => {
 		const configDir = createMinimalConfigDir();
-		const store = createRuntimeConfigStore(configDir);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath() });
 		const gateState = store.getGateState();
 		assert.equal(gateState.blocked, false);
 	});
@@ -102,7 +115,7 @@ void describe("createRuntimeConfigStore", () => {
 			}),
 		});
 
-		const store = createRuntimeConfigStore(configDir, configDir, () => ["sp-implement", "sp-plan"]);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath(), getEntrypointCommands: () => ["sp-implement", "sp-plan"] });
 		const gateState = store.getGateState();
 
 		// sp-missing is not in entrypointCommands so should produce a warning
@@ -110,6 +123,63 @@ void describe("createRuntimeConfigStore", () => {
 		assert.ok(
 			gateState.diagnostics.some((d) => d.path === "superagents.commands.sp-missing" && d.level === "warning"),
 			"Expected warning for sp-missing command not in entrypointCommands",
+		);
+	});
+
+	void it("reconciles roleTiers into the Pi settings file on load and on reload", () => {
+		const configDir = createTempConfigDir({
+			"default-config.json": JSON.stringify({
+				superagents: {
+					modelTiers: {
+						cheap: { model: "provider/cheap" },
+						max: { model: "provider/max", thinking: "high" },
+					},
+					roleTiers: { "sp-recon": "cheap", "sp-review": "max" },
+				},
+			}),
+			"config.json": "{}",
+		});
+		const settingsPath = createSettingsPath();
+
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath });
+
+		// After initial load the settings file carries exactly the managed overrides
+		assert.equal(fs.existsSync(settingsPath), true);
+		let written = JSON.parse(fs.readFileSync(settingsPath, "utf-8")) as Record<string, any>;
+		assert.deepEqual(written.subagents.agentOverrides, {
+			"sp-recon": { model: "provider/cheap" },
+			"sp-review": { model: "provider/max", thinking: "high" },
+		});
+
+		// Change the cheap tier model and reload -> settings file follows
+		fs.writeFileSync(path.join(configDir, "config.json"), JSON.stringify({ superagents: { modelTiers: { cheap: { model: "provider/other" } } } }), "utf-8");
+		store.reloadConfig();
+		written = JSON.parse(fs.readFileSync(settingsPath, "utf-8")) as Record<string, any>;
+		assert.deepEqual(written.subagents.agentOverrides["sp-recon"], { model: "provider/other" });
+	});
+
+	void it("appends a non-blocking agentOverrides_reconcile_failed warning when the settings write fails", () => {
+		const configDir = createTempConfigDir({
+			"default-config.json": JSON.stringify({
+				superagents: {
+					modelTiers: { cheap: { model: "provider/cheap" } },
+					roleTiers: { "sp-recon": "cheap" },
+				},
+			}),
+			"config.json": "{}",
+		});
+		// Make the settings path impossible: parent path is a regular file
+		const blockerFile = fs.mkdtempSync(path.join(os.tmpdir(), "pi-config-store-settings-")) + "-blocker.json";
+		fs.writeFileSync(blockerFile, "{}", "utf-8");
+		const settingsPath = path.join(blockerFile, "settings.json");
+
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath });
+		const gateState = store.getGateState();
+
+		assert.equal(gateState.blocked, false, "reconcile failure must not block the config gate");
+		assert.ok(
+			gateState.diagnostics.some((d) => d.code === "agentOverrides_reconcile_failed" && d.level === "warning"),
+			"expected agentOverrides_reconcile_failed warning diagnostic",
 		);
 	});
 });
@@ -204,7 +274,7 @@ void describe("RuntimeConfigStore", () => {
 			"config.json": JSON.stringify({ superagents: { modelTiers: { cheap: { model: "initial" } } } }),
 		});
 
-		const store = createRuntimeConfigStore(configDir);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath() });
 		const initialConfig = store.getConfig();
 		// ModelTierSetting can be string | ModelTierConfig - check both possibilities
 		const initialTier = initialConfig?.superagents?.modelTiers?.cheap;
@@ -244,7 +314,7 @@ void describe("RuntimeConfigStore", () => {
 		});
 
 		// Create store that initially knows only sp-implement
-		const store = createRuntimeConfigStore(configDir, configDir, () => ["sp-implement"]);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath(), getEntrypointCommands: () => ["sp-implement"] });
 
 		const initialGate = store.getGateState();
 		assert.ok(
@@ -348,7 +418,7 @@ void describe("loadRuntimeConfigState", () => {
 			"config.json": JSON.stringify(testConfig),
 		});
 
-		const store = createRuntimeConfigStore(configDir);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath() });
 		const gate1 = store.getGateState();
 		assert.equal(gate1.blocked, false);
 
@@ -450,7 +520,7 @@ void describe("RuntimeConfigStore reload", () => {
 			"config.json": JSON.stringify({ invalidKey: "value" }),
 		});
 
-		const store = createRuntimeConfigStore(configDir);
+		const store = createRuntimeConfigStore(configDir, configDir, { settingsPath: createSettingsPath() });
 		let gateState = store.getGateState();
 		assert.equal(gateState.blocked, true);
 

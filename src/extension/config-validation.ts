@@ -39,6 +39,7 @@ const TOP_LEVEL_KEYS = new Set(["superagents"]);
 const SUPERAGENTS_KEYS = new Set([
 	"commands",
 	"modelTiers",
+	"roleTiers",
 	"interceptSkillCommands",
 	"extensions",
 	"tools",
@@ -344,6 +345,38 @@ function validateModelTiersSection(diagnostics: ConfigDiagnostic[], modelTiers: 
 }
 
 /**
+ * Validate the superagents.roleTiers section.
+ *
+ * Role-to-tier names must be non-empty strings. A tier name that is not
+ * defined in superagents.modelTiers produces a warning (roleTiers_unknown_tier)
+ * because the affected role simply does not receive a tier override.
+ *
+ * @param diagnostics Mutable diagnostic accumulator.
+ * @param roleTiers Raw roleTiers value.
+ * @param modelTiers Parsed modelTiers map, when superagents.modelTiers is an object.
+ */
+function validateRoleTiersSection(diagnostics: ConfigDiagnostic[], roleTiers: unknown, modelTiers: Record<string, unknown> | undefined): void {
+	if (!isRecord(roleTiers)) {
+		pushConfigIssue(diagnostics, "superagents.roleTiers", "must be an object.");
+		return;
+	}
+	for (const [agentName, tierName] of Object.entries(roleTiers)) {
+		if (typeof tierName !== "string" || !tierName.trim()) {
+			pushConfigIssue(diagnostics, `superagents.roleTiers.${agentName}`, "must be a non-empty model tier name.");
+			continue;
+		}
+		if (modelTiers && !(tierName in modelTiers)) {
+			diagnostics.push({
+				level: "warning",
+				code: "roleTiers_unknown_tier",
+				path: `superagents.roleTiers.${agentName}`,
+				message: `references model tier "${tierName}" which is not defined in superagents.modelTiers. The role does not receive a tier override until the tier exists.`,
+			});
+		}
+	}
+}
+
+/**
  * Validate the superagents.extensions section.
  *
  * @param diagnostics Mutable diagnostic accumulator.
@@ -389,6 +422,9 @@ function validateSuperagentsSection(diagnostics: ConfigDiagnostic[], superagents
 	}
 	if ("modelTiers" in superagents) {
 		validateModelTiersSection(diagnostics, superagents.modelTiers);
+	}
+	if ("roleTiers" in superagents) {
+		validateRoleTiersSection(diagnostics, superagents.roleTiers, isRecord(superagents.modelTiers) ? superagents.modelTiers : undefined);
 	}
 	if ("interceptSkillCommands" in superagents) {
 		validateInterceptSkillCommands(diagnostics, superagents.interceptSkillCommands);
@@ -450,6 +486,22 @@ function mergeModelTiers(
 }
 
 /**
+/**
+ * Merge one roleTiers map while preserving existing role mappings.
+ *
+ * @param defaults Bundled default role tiers.
+ * @param overrides User-authored role tier overrides.
+ * @returns Merged role tier map, or undefined when neither side defines any.
+ */
+function mergeRoleTiers(defaults: Record<string, string> | undefined, overrides: Record<string, string> | undefined): Record<string, string> | undefined {
+	if (!defaults && !overrides) return undefined;
+	return {
+		...(defaults ?? {}),
+		...(overrides ?? {}),
+	};
+}
+
+/**
  * Deep-merge one command preset, preserving nested worktrees defaults.
  *
  * @param defaultPreset Default preset for this command name.
@@ -487,6 +539,9 @@ function mergeConfig(defaults: ExtensionConfig, overrides: ExtensionConfig): Ext
 	// Replace-not-merge for global child Pi tools.
 	const mergedTools = overrideSuperagents?.tools ?? defaultSuperagents?.tools ?? [];
 
+	// Per-role merge so partial user roleTiers keep bundled role mappings.
+	const mergedRoleTiers = mergeRoleTiers(defaultSuperagents?.roleTiers, overrideSuperagents?.roleTiers);
+
 	const mergedSuperagents =
 		defaultSuperagents || overrideSuperagents
 			? {
@@ -500,6 +555,7 @@ function mergeConfig(defaults: ExtensionConfig, overrides: ExtensionConfig): Ext
 						),
 					},
 					modelTiers: mergeModelTiers(defaultSuperagents?.modelTiers, overrideSuperagents?.modelTiers),
+					...(mergedRoleTiers !== undefined ? { roleTiers: mergedRoleTiers } : {}),
 					interceptSkillCommands: mergedInterceptSkillCommands,
 					extensions: mergedExtensions,
 					tools: mergedTools,

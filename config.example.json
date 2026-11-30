@@ -45,6 +45,13 @@
         "thinking": "high"
       }
     },
+    "roleTiers": {
+      "sp-recon": "cheap",
+      "sp-research": "cheap",
+      "sp-implementer": "cheap",
+      "sp-review": "max",
+      "sp-debug": "max"
+    },
     "interceptSkillCommands": [],
     "makeSuperpowersSkillsOptInOnly": true
   }

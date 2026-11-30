@@ -13,7 +13,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatConfigDiagnostics, loadEffectiveConfig, validateConfigObject } from "../../src/execution/config-validation.ts";
+import { formatConfigDiagnostics, loadEffectiveConfig, validateConfigObject } from "../../src/extension/config-validation.ts";
 import type { ExtensionConfig } from "../../src/shared/types.ts";
 
 const defaults: ExtensionConfig = {
@@ -674,5 +674,111 @@ void describe("config validation", () => {
 			result.diagnostics.some((d) => d.message === "must be an object."),
 			"message should be 'must be an object.'",
 		);
+	});
+});
+
+void describe("roleTiers config surface", () => {
+	void it("accepts roleTiers mapping all roles to existing model tiers without diagnostics", () => {
+		const result = validateConfigObject({
+			superagents: {
+				modelTiers: {
+					cheap: { model: "provider/cheap" },
+					max: { model: "provider/max", thinking: "high" },
+				},
+				roleTiers: {
+					"sp-recon": "cheap",
+					"sp-review": "max",
+				},
+			},
+		});
+
+		assert.equal(result.blocked, false);
+		assert.deepEqual(result.diagnostics, []);
+	});
+
+	void it("warns per role when a tier is missing from modelTiers (roleTiers_unknown_tier)", () => {
+		const result = validateConfigObject({
+			superagents: {
+				modelTiers: {
+					cheap: { model: "provider/cheap" },
+				},
+				roleTiers: {
+					"sp-recon": "cheap",
+					"sp-debug": "missing-tier",
+				},
+			},
+		});
+
+		assert.equal(result.blocked, false, "unknown tier is a warning, not a block");
+		const warning = result.diagnostics.find((d) => d.code === "roleTiers_unknown_tier");
+		assert.ok(warning, "expected roleTiers_unknown_tier diagnostic");
+		assert.equal(warning?.level, "warning");
+		assert.equal(warning?.path, "superagents.roleTiers.sp-debug");
+		assert.equal(result.diagnostics.length, 1);
+	});
+
+	void it("blocks non-string and empty roleTiers values", () => {
+		const result = validateConfigObject({
+			superagents: {
+				roleTiers: {
+					"sp-recon": 42,
+					"sp-debug": "",
+				},
+			},
+		});
+
+		assert.equal(result.blocked, true);
+		assert.deepEqual(
+			result.diagnostics.map((diagnostic) => diagnostic.path),
+			["superagents.roleTiers.sp-recon", "superagents.roleTiers.sp-debug"],
+		);
+	});
+
+	void it("blocks non-object roleTiers values", () => {
+		const result = validateConfigObject({
+			superagents: {
+				roleTiers: ["cheap"],
+			},
+		});
+
+		assert.equal(result.blocked, true);
+		assert.ok(result.diagnostics.some((d) => d.path === "superagents.roleTiers" && d.message === "must be an object."));
+	});
+
+	void it("merges roleTiers overrides over bundled defaults per role", () => {
+		const withDefaults: ExtensionConfig = {
+			superagents: {
+				modelTiers: {
+					cheap: { model: "opencode-go/minimax-m2.7" },
+					max: { model: "openai/gpt-5.4" },
+				},
+				roleTiers: {
+					"sp-recon": "cheap",
+					"sp-research": "cheap",
+					"sp-review": "max",
+				},
+			},
+		};
+		const result = loadEffectiveConfig(withDefaults, {
+			superagents: {
+				roleTiers: {
+					"sp-review": "cheap",
+					"sp-debug": "max",
+				},
+			},
+		});
+
+		assert.equal(result.blocked, false);
+		assert.deepEqual(result.config.superagents?.roleTiers, {
+			"sp-recon": "cheap",
+			"sp-research": "cheap",
+			"sp-review": "cheap",
+			"sp-debug": "max",
+		});
+	});
+
+	void it("keeps roleTiers undefined when neither defaults nor overrides define it", () => {
+		const result = loadEffectiveConfig({ superagents: {} }, { superagents: { modelTiers: { cheap: { model: "x" } } } });
+		assert.equal(result.config.superagents?.roleTiers, undefined);
 	});
 });

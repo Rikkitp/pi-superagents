@@ -10,7 +10,7 @@
  * - may rename obsolete user review-agent files
  */
 
-import { applyInstallMigrations, type ApplyInstallMigrationsResult } from "../src/execution/config-migration.ts";
+import { applyInstallMigrations, type ApplyInstallMigrationsResult } from "../src/extension/config-migration.ts";
 
 /**
  * Migrate a user config, including adding explicit-only Superpowers activation when absent.

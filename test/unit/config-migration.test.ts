@@ -14,7 +14,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { applyInstallMigrations, migrateStaleReviewAgentFiles, migrateUserConfigDocument } from "../../src/execution/config-migration.ts";
+import { applyInstallMigrations, migrateStaleReviewAgentFiles, migrateUserConfigDocument } from "../../src/extension/config-migration.ts";
 import type { ExtensionConfig } from "../../src/shared/types.ts";
 
 const defaults: ExtensionConfig = {

@@ -15,7 +15,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { loadEffectiveConfig } from "../../src/execution/config-validation.ts";
+import { loadEffectiveConfig } from "../../src/extension/config-validation.ts";
 import { clearSkillCache } from "../../src/shared/skills.ts";
 import type { ExtensionConfig } from "../../src/shared/types.ts";
 

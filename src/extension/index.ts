@@ -223,7 +223,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 
 	// Create runtime config store with callback that uses live session baseCwd
 	// for stale command detection (avoids reliance on process.cwd() which may be wrong)
-	const configStore = createRuntimeConfigStore(packageRoot, resolveUserConfigDir(), () => discoverEntrypointCommandNames(entriesDir));
+	const configStore = createRuntimeConfigStore(packageRoot, resolveUserConfigDir(), { getEntrypointCommands: () => discoverEntrypointCommandNames(entriesDir) });
 
 	// Trigger initial load so gate state reflects the session cwd
 	configStore.reloadConfig();
@@ -496,7 +496,13 @@ Bounded role agents are not allowed to call subagents.`,
 	pi.registerTool(planReviewTool);
 	pi.registerTool(specReviewTool);
 	pi.registerTool(tool);
-	registerSlashCommands(pi, state, () => configStore.getConfig(), entriesDir, () => configStore.reloadConfig());
+	registerSlashCommands(
+		pi,
+		state,
+		() => configStore.getConfig(),
+		entriesDir,
+		() => configStore.reloadConfig(),
+	);
 	// Register compaction-durability handlers (session_compact, context, agent_settled)
 	// so Superpowers opt-in survives context compaction.
 	registerCompactionDurabilityHandlers(pi, state, { cwd: () => state.baseCwd });

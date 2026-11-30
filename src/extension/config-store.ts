@@ -16,10 +16,12 @@
  */
 
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
-import { applyInstallMigrations } from "../execution/config-migration.ts";
-import { formatConfigDiagnostics, loadEffectiveConfig } from "../execution/config-validation.ts";
 import type { ConfigDiagnostic, ConfigGateState, ExtensionConfig } from "../shared/types.ts";
+import { applyInstallMigrations } from "./config-migration.ts";
+import { formatConfigDiagnostics, loadEffectiveConfig } from "./config-validation.ts";
+import { reconcileAgentOverrides, resolveManagedOverrides } from "./tier-reconciler.ts";
 
 /**
  * Runtime config store interface.
@@ -192,6 +194,16 @@ function assignGate(state: LoadedConfigState, target?: ConfigGateState): ConfigG
 }
 
 /**
+ * Options for creating a runtime config store.
+ */
+export interface RuntimeConfigStoreOptions {
+	/** Pi settings file reconciled with managed agent overrides. Defaults to `~/.pi/agent/settings.json`. */
+	settingsPath?: string;
+	/** Callback that returns discovered interactive entrypoint command names. */
+	getEntrypointCommands?: () => readonly string[];
+}
+
+/**
  * Create the live runtime config store.
  *
  * Provides hot-reloadable access to the effective merged config
@@ -200,17 +212,37 @@ function assignGate(state: LoadedConfigState, target?: ConfigGateState): ConfigG
  * once and mutated in place on reload, ensuring consumers holding
  * a reference always see current state.
  *
+ * After every config load the effective role tiers are reconciled into
+ * the pi-subagents `subagents.agentOverrides` section of the Pi settings
+ * file; reconcile failures append a non-blocking warning diagnostic
+ * (`agentOverrides_reconcile_failed`) instead of failing the load.
+ *
  * @param packageConfigDir Absolute path to the package directory containing bundled defaults.
  * @param userConfigDir Absolute path to the user config directory. Defaults to `packageConfigDir`.
- * @param getEntrypointCommands Callback that returns discovered interactive entrypoint command names.
+ * @param options Store options (settings path for the tier reconciler, entrypoint command callback).
  * @returns Runtime config store with getConfig, getGateState, and reloadConfig.
  */
-export function createRuntimeConfigStore(
-	packageConfigDir: string,
-	userConfigDir = packageConfigDir,
-	getEntrypointCommands: () => readonly string[] = () => [],
-): RuntimeConfigStore {
-	let currentState = loadRuntimeConfigState(packageConfigDir, userConfigDir, getEntrypointCommands());
+export function createRuntimeConfigStore(packageConfigDir: string, userConfigDir = packageConfigDir, options: RuntimeConfigStoreOptions = {}): RuntimeConfigStore {
+	const settingsPath = options.settingsPath ?? path.join(os.homedir(), ".pi", "agent", "settings.json");
+	const getEntrypointCommands = options.getEntrypointCommands ?? (() => [] as readonly string[]);
+
+	// Load config and run the agentOverrides reconciler after every load.
+	// Reconcile errors are appended as warning diagnostics (non-blocking).
+	const loadState = (): LoadedConfigState => {
+		const state = loadRuntimeConfigState(packageConfigDir, userConfigDir, getEntrypointCommands());
+		const reconcileResult = reconcileAgentOverrides(settingsPath, resolveManagedOverrides(state.config.superagents));
+		if (reconcileResult.error) {
+			state.diagnostics.push({
+				level: "warning",
+				code: "agentOverrides_reconcile_failed",
+				path: "subagents.agentOverrides",
+				message: `could not be updated in ${settingsPath}: ${reconcileResult.error}`,
+			});
+		}
+		return state;
+	};
+
+	let currentState = loadState();
 	// Store a single gate object that gets mutated on reload
 	const gate = assignGate(currentState);
 
@@ -222,7 +254,7 @@ export function createRuntimeConfigStore(
 			return gate;
 		},
 		reloadConfig(): void {
-			currentState = loadRuntimeConfigState(packageConfigDir, userConfigDir, getEntrypointCommands());
+			currentState = loadState();
 			assignGate(currentState, gate);
 		},
 	};

@@ -108,6 +108,7 @@ Configures the Superpowers workflow.
 | `extensions` | Array of local extension paths or Pi extension source specs that every subagent receives. Implicit Pi extension discovery is disabled by default; add extensions here for child Pi processes. |
 | `tools` | Array of tool names or tool extension paths appended to every subagent after role-specific tool policy. Use this for shared tools you do not want to repeat in every agent frontmatter file. |
 | `modelTiers` | Maps abstract tier names (`cheap`, `balanced`, `max`, plus any custom tiers) to concrete model configs. A tier `model` (or string-shorthand tier) may be the special value `"default"` to follow the current session model. |
+| `roleTiers` | Maps managed role agent names (`sp-recon`, `sp-research`, `sp-implementer`, `sp-review`, `sp-debug`) to `modelTiers` tier names. At config load the mapping is reconciled idempotently into pi-subagents' `subagents.agentOverrides` in the user Pi settings file (`~/.pi/agent/settings.json`). A tier resolving `model: "default"` without a `thinking` level writes no override for that role. |
 | `interceptSkillCommands` | List of skill names intercepted for Superpowers entry (`brainstorming`, `writing-plans`). |
 | `makeSuperpowersSkillsOptInOnly` | When `true` (default), hides `using-superpowers` from ordinary model skill selection and neutralizes obra/superpowers' automatic Pi bootstrap hook. Explicit `/sp-*` and `/skill:*` commands still work. |
 

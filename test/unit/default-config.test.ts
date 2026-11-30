@@ -14,7 +14,7 @@ import { describe, it } from "node:test";
 
 const TOP_LEVEL_OPTION_KEYS = ["superagents"] as const;
 
-const SUPERAGENTS_OPTION_KEYS = ["commands", "modelTiers", "interceptSkillCommands", "extensions", "tools", "makeSuperpowersSkillsOptInOnly"] as const;
+const SUPERAGENTS_OPTION_KEYS = ["commands", "modelTiers", "roleTiers", "interceptSkillCommands", "extensions", "tools", "makeSuperpowersSkillsOptInOnly"] as const;
 
 /**
  * Read and parse a config JSON file from the repository root.

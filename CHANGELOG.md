@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Added the `superagents.roleTiers` config key (role agent name -> model tier name). The mapping is reconciled into pi-subagents' `subagents.agentOverrides` in the user Pi settings file at config load, idempotently and without touching foreign settings.
 
 - Migrated to the npm `pi-subagents` package (tight pin `~0.90.0` as a hard dependency) and raised the required Pi version to `>=1.2.0`; the four `@earendil-works` dev dependencies moved to `^1.7.0`.
 - Raised the Plannotator plan/spec review timeout from 10 minutes to 2 hours, so long reviews no longer fall back to text-based approval.

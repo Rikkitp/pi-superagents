@@ -16,7 +16,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyInstallMigrations } from "../src/execution/config-migration.ts";
+import { applyInstallMigrations } from "../src/extension/config-migration.ts";
 
 export interface InstallLocalExtensionFilesOptions {
 	sourceRoot: string;

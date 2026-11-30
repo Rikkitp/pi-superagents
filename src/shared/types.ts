@@ -426,6 +426,8 @@ export interface SuperpowersCommandWorktreeSettings {
 export interface SuperpowersSettings {
 	commands?: Record<string, SuperpowersCommandPreset>;
 	modelTiers?: Record<string, ModelTierSetting>;
+	/** Maps managed role agent names to `modelTiers` tier names; reconciled into pi-subagents agent overrides at config load. */
+	roleTiers?: Record<string, string>;
 	interceptSkillCommands?: string[];
 	/** Require explicit `/sp-*` or `/skill:*` activation instead of automatic using-superpowers bootstrap. */
 	makeSuperpowersSkillsOptInOnly?: boolean;

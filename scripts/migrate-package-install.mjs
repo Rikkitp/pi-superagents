@@ -6,7 +6,7 @@ import * as os from "node:os";
 import * as path2 from "node:path";
 import { fileURLToPath } from "node:url";
 
-// src/execution/config-migration.ts
+// src/extension/config-migration.ts
 import * as fs from "node:fs";
 import * as path from "node:path";
 var PARALLEL_COMMAND = "sp-implement-parallel";
