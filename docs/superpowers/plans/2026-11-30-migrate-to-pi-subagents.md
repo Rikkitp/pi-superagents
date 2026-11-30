@@ -154,43 +154,43 @@ git commit -m "refactor(agents): split entrypoints, rewrite role frontmatter to 
 - Consumes: `parseFrontmatter(content: string): { frontmatter: Record<string, string>; body: string }` (moved, unchanged)
 - Produces: `interface EntrypointAgent { name: string; description: string; command?: string; entrySkill?: string; skills?: string[] }`; `loadEntrypointAgents(entriesDir: string): EntrypointAgent[]` (missing dir → `[]`; `command` defaults to `name`; `skills` comma-split). `registerSlashCommands(pi, state, configSource, entriesDir: string, reloadConfig?)` — new `entriesDir` parameter replaces the internal `discoverAgents` call.
 
-- [ ] **Step 1: Write the failing test `test/unit/entrypoints.test.ts`**
+- [x] **Step 1: Write the failing test `test/unit/entrypoints.test.ts`**
 
 - Temp dir with two entrypoint `.md` files (frontmatter: `name`, `description`, `command`, `entrySkill`, `skills: "a, b"`): `loadEntrypointAgents` returns both with parsed fields; `skills` split into `["a", "b"]`.
 - File without `command` → `command === name`.
 - Nonexistent dir → `[]`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node --experimental-strip-types --test test/unit/entrypoints.test.ts`
 Expected: FAIL (module does not exist).
 
-- [ ] **Step 3: Move the frontmatter parser and create the loader**
+- [x] **Step 3: Move the frontmatter parser and create the loader**
 
 Move `src/agents/frontmatter.ts` → `src/slash/frontmatter.ts` (update `src/shared/skills.ts` import to `../slash/frontmatter.ts`). Create `src/slash/entrypoints.ts` with `EntrypointAgent` + `loadEntrypointAgents` (read non-recursively `*.md`, parse via `parseFrontmatter`, comma-split `skills`).
 
-- [ ] **Step 4: Trim `slash-commands.ts`**
+- [x] **Step 4: Trim `slash-commands.ts`**
 
 - Replace `discoverAgents(...)` filtering with `loadEntrypointAgents(entriesDir)`; new `entriesDir` parameter on `registerSlashCommands`.
 - Delete: `openSubagentsStatusOverlay`, `openSuperpowersSettingsOverlay`, the `subagents-status` command, `ctrl+alt+s` shortcut, `sp-settings` command, and all `../ui/*` + `@earendil-works/pi-ai` imports (incl. `SettingsModelOption`, `ConfigSource` overlay params).
 - Usage string → `` `Usage: /${commandName} [lean|full|tdd|direct|subagents|no-subagents] <task>` `` (no `--fork`).
 
-- [ ] **Step 5: Remove `--fork` from the profile chain**
+- [x] **Step 5: Remove `--fork` from the profile chain**
 
 - `workflow-profile.ts`: delete `fork` from `ParsedSuperpowersWorkflowArgs` and `ResolvedSuperpowersRunProfile`, delete the `--fork` extraction in `extractExecutionFlags` (keep the now-simpler token parse), change `entrypointAgent?: AgentConfig` → `entrypointAgent?: EntrypointAgent` (import from `../slash/entrypoints.ts`).
 - `skill-entry.ts`: drop the `fork:` line in `buildSkillEntryPromptInput`.
 - `index.ts`: drop `fork:` from the `buildSuperpowersVisiblePromptSummary` call; `discoverEntrypointCommandNames` → built from `loadEntrypointAgents(path.join(packageRoot, "agents-entries"))`; pass `entriesDir` into `registerSlashCommands`.
 
-- [ ] **Step 6: Delete `src/agents/agents.ts`** and the empty `src/agents/` directory.
+- [x] **Step 6: Delete `src/agents/agents.ts`** and the empty `src/agents/` directory. *(executed in Task 5 — file still imported by execution layer until then; see ledger)*
 
-- [ ] **Step 7: Adapt `test/integration/slash-commands.test.ts`** (new loader/entries-dir wiring; drop fork/overlay assertions).
+- [x] **Step 7: Adapt `test/integration/slash-commands.test.ts`** (new loader/entries-dir wiring; drop fork/overlay assertions).
 
-- [ ] **Step 8: Verify**
+- [x] **Step 8: Verify**
 
 Run: `pnpm run typecheck && node --experimental-strip-types --test test/unit/entrypoints.test.ts test/integration/slash-commands.test.ts`
 Expected: PASS.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add -A
@@ -262,7 +262,7 @@ git commit -m "feat(config): reconcile model tiers into pi-subagents agentOverri
 ## Task 5: Delete the hand-written core; trim shared; runtime guard
 
 **Files:**
-- Delete: rest of `src/execution/*`; all of `src/ui/*`; `src/shared/schemas.ts`, `formatters.ts`, `message-utils.ts`, `tool-registry.ts`, `tool-utils.ts`, `utils.ts`, `thinking-levels.ts`, `artifacts.ts`; `src/superpowers/config-writer.ts`
+- Delete: rest of `src/execution/*`; `src/agents/agents.ts` + the empty `src/agents/` dir (carried from Task 3 step 6); all of `src/ui/*`; `src/shared/schemas.ts`, `formatters.ts`, `message-utils.ts`, `tool-registry.ts`, `tool-utils.ts`, `utils.ts`, `thinking-levels.ts`, `artifacts.ts`; `src/superpowers/config-writer.ts`
 - Modify: `src/shared/types.ts` (trim), `src/shared/skills.ts` (trim), `src/extension/index.ts` (632 → ~150)
 - Delete (dead unit suites): `test/unit/child-runner.test.ts`, `execution-planner.test.ts`, `jsonl-writer.test.ts`, `lifecycle-signals.test.ts`, `parallel-utils.test.ts`, `pi-args.test.ts`, `pi-spawn.test.ts`, `recursion-guard.test.ts`, `render-helpers.test.ts`, `result-delivery.test.ts`, `run-history.test.ts`, `schemas.test.ts`, `session-mode.test.ts`, `sp-settings-picker-helpers.test.ts`, `sp-settings.test.ts`, `subagent-result-lines.test.ts`, `subagents-status.test.ts`, `superagents-config.test.ts`, `superpowers-config-writer.test.ts`, `superpowers-policy.test.ts`, `thinking-levels.test.ts`, `tool-registry.test.ts`, `types-fork-preamble.test.ts`, `worktree.test.ts`
 - Keep (verify green): `agent-prompts`, `role-frontmatter`, `entrypoints`, `compaction-durability`, `config-store`, `config-validation`, `config-migration`, `default-config`, `package-manifest`, `local-extension-install`, `path-handling`, `plannotator-bridge`, `subagent-state`, `ts-loader`, `superpowers-prompt-dispatch` + adapt the rest in Task 7
