@@ -405,15 +405,17 @@ Expected: PASS (or harness/registry skip with reason printed). If the sandbox ca
 - Consumes: Tasks 1–8
 - Produces: published 2.0.0 package; user-facing two-package install; install-time config-migration note
 
-- [ ] **Step 1: Version bump** `package.json` → `"version": "2.0.0"`.
-- [ ] **Step 2: Install scripts**
+- [x] **Step 1: Version bump** `package.json` → `"version": "2.0.0"`.
+- [x] **Step 2: Install scripts**
 
 `install.mjs`: help text + install flow mention both `pi install npm:pi-subagents` and `pi install npm:@teelicht/pi-superagents`; add the config-migration note for existing users: `modelTiers` stays; TUI settings are gone; tiers take effect via the Pi settings-file mapping; top-level `maxSubagentDepth` and `superagents.tools`/`extensions` are inactive in 2.0.0.
 `scripts/migrate-package-install.ts`: emit the same note (drop TUI-only migrations); rebuild via `pnpm run build:install-scripts` (generated `scripts/migrate-package-install.mjs` — do not hand-edit the generated file).
 `scripts/local-extension-install.ts`: local debug install loads both packages (ours + `node_modules/pi-subagents`).
 
-- [ ] **Step 3: Adapt `test/unit/local-extension-install.test.ts`** to the two-package behavior; run it → PASS.
-- [ ] **Step 4: Commit** `git add -A && git commit -m "release: 2.0.0 packaging and two-package install story"`
+- [x] **Step 3: Adapt `test/unit/local-extension-install.test.ts`** to the two-package behavior; run it → PASS.
+- [x] **Step 4: Commit** `git add -A && git commit -m "release: 2.0.0 packaging and two-package install story"`
+
+*(State: version → 2.0.0; install.mjs help now documents both packages + config-migration note (modelTiers stays, TUI gone, tiers via `subagents.agentOverrides`, maxSubagentDepth/superagents.tools/extensions inactive); migrate-package-install.ts source had no TUI migration to drop — generated .mjs rebuilt byte-identical; local-extension-install.ts merges both packages (primary wins) with hardened parser for npm-12 object output; test 8/8 pass. Generated mjs confirmed current + no tui/settings.json patterns.)*
 
 ---
 
