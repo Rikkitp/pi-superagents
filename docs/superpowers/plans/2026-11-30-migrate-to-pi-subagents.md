@@ -315,7 +315,7 @@ git commit -m "refactor: delete hand-written subagent core, trim shared, add pi-
 - Consumes: Appendix A (pi-subagents launch fields); `ResolvedSuperpowersRunProfile` (fork-free)
 - Produces: `buildSuperpowersRootPrompt(input: SuperpowersRootPromptInput)` where `SuperpowersRootPromptInput` no longer has `fork`; visible summary has no `sessionMode:` line
 
-- [ ] **Step 1: Write failing tests** (adapt existing suites)
+- [x] **Step 1: Write failing tests** (adapt existing suites)
 
 - `buildMetadata`/visible summary: no `fork`, no `sessionMode:` line for any profile.
 - Delegation contract (enabled) contains the pi-subagents dispatch wording from Appendix A (single + parallel field names) and does **not** contain `resumeSession`, `pi-subagents-compatible fork`, or "no async, chain".
@@ -323,9 +323,9 @@ git commit -m "refactor: delete hand-written subagent core, trim shared, add pi-
 - SDD adapter contract (per-task cadence): contains "dispatch a fresh `sp-implementer`" for fix rounds; does not contain `resumeSession`.
 - Disabled subagents path: unchanged behavior ("Do not call `subagent`").
 
-- [ ] **Step 2: Run tests to verify they fail.** Run: `node --experimental-strip-types --test test/unit/superpowers-root-prompt.test.ts`
+- [x] **Step 2: Run tests to verify they fail.** Run: `node --experimental-strip-types --test test/unit/superpowers-root-prompt.test.ts`
 
-- [ ] **Step 3: Rewrite `root-prompt.ts`**
+- [x] **Step 3: Rewrite `root-prompt.ts`**
 
 - `buildMetadata` + `buildSuperpowersVisiblePromptSummary`: drop `fork`/`sessionMode`.
 - `buildDelegationContract(useSubagents, useTestDrivenDevelopment)`: describe pi-subagents' `subagent` launch fields per Appendix A; keep "omit model overrides during normal dispatch" (tiers arrive via `agentOverrides`); add the task-brief instruction (implementer mode line; task text carries Superpowers-specific flags, tool arguments do not).
@@ -334,9 +334,9 @@ git commit -m "refactor: delete hand-written subagent core, trim shared, add pi-
 - `buildWorktreeContract`: enabled branch — isolation is performed by pi-subagents per Appendix A; disabled branch unchanged.
 - Plannotator + branch + task-tracking contracts: unchanged.
 
-- [ ] **Step 4: Run tests to verify they pass.** Run: `node --experimental-strip-types --test test/unit/superpowers-root-prompt.test.ts test/unit/root-prompt.test.ts`
+- [x] **Step 4: Run tests to verify they pass.** Run: `node --experimental-strip-types --test test/unit/superpowers-root-prompt.test.ts test/unit/root-prompt.test.ts`
 
-- [ ] **Step 5: Commit** `git add -A && git commit -m "feat(root-prompt): rewrite tool contract for pi-subagents launch fields"`
+- [x] **Step 5: Commit** `git add -A && git commit -m "feat(root-prompt): rewrite tool contract for pi-subagents launch fields"`
 
 ---
 
