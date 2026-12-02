@@ -4,7 +4,9 @@
  * Responsibilities:
  * - verify installable files are copied into a Pi extension directory
  * - ensure stale files are removed while user config backups are preserved
- * - keep the local debug-install workflow aligned with the package layout
+ * - keep the local debug-install workflow aligned with the two-package layout
+ *   (our extension plus `pi-subagents`)
+ * - accept both npm pack `--dry-run` output shapes (array and object)
  */
 
 import assert from "node:assert/strict";
@@ -12,7 +14,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { installLocalExtensionFiles } from "../../scripts/local-extension-install.ts";
+import { installLocalExtensionFiles, parsePackDryRunPaths } from "../../scripts/local-extension-install.ts";
 
 /**
  * Create a temporary directory for an isolated installer test case.
@@ -70,6 +72,35 @@ void describe("installLocalExtensionFiles", () => {
 		assert.equal(fs.readFileSync(path.join(targetRoot, "src", "extension", "index.ts"), "utf-8"), "export default { /* empty */ };\n");
 		assert.equal(fs.readFileSync(path.join(targetRoot, "src", "extension", "notify.ts"), "utf-8"), "export default { /* empty */ };\n");
 		assert.equal(fs.readFileSync(path.join(targetRoot, "agents", "worker.md"), "utf-8"), "# Worker\n");
+	});
+
+	void it("copies files from both our extension and pi-subagents into the target directory", () => {
+		const sourceRoot = createTempDir("pi-local-install-src-");
+		const subagentsRoot = createTempDir("pi-subagents-src-");
+		const targetRoot = createTempDir("pi-local-install-dst-");
+		tempDirs.push(sourceRoot, subagentsRoot, targetRoot);
+
+		fs.mkdirSync(path.join(sourceRoot, "src", "extension"), { recursive: true });
+		fs.writeFileSync(path.join(sourceRoot, "src", "extension", "index.ts"), "export default {};\n", "utf-8");
+		fs.writeFileSync(path.join(sourceRoot, "package.json"), '{\n  "name": "@teelicht/pi-superagents"\n}\n', "utf-8");
+		fs.writeFileSync(path.join(sourceRoot, "README.md"), "# pi-superagents\n", "utf-8");
+
+		fs.mkdirSync(path.join(subagentsRoot, "bundle"), { recursive: true });
+		fs.writeFileSync(path.join(subagentsRoot, "bundle", "index.js"), "// pi-subagents bundle\n", "utf-8");
+		fs.writeFileSync(path.join(subagentsRoot, "package.json"), '{\n  "name": "pi-subagents"\n}\n', "utf-8");
+
+		const copied = installLocalExtensionFiles({
+			sourceRoot,
+			targetRoot,
+			relativePaths: ["src/extension/index.ts", "package.json", "README.md"],
+			additionalPackages: [{ name: "pi-subagents", root: subagentsRoot, relativePaths: ["bundle/index.js", "package.json"] }],
+		});
+
+		assert.deepEqual(copied, ["README.md", "bundle/index.js", "package.json", "src/extension/index.ts"]);
+		// Files contributed by the secondary package land in the target.
+		assert.equal(fs.readFileSync(path.join(targetRoot, "bundle", "index.js"), "utf-8"), "// pi-subagents bundle\n");
+		// The primary (our) manifest wins over a colliding secondary path.
+		assert.equal(fs.readFileSync(path.join(targetRoot, "package.json"), "utf-8"), '{\n  "name": "@teelicht/pi-superagents"\n}\n');
 	});
 
 	void it("replaces an existing install so stale files do not survive refreshes", () => {
@@ -133,5 +164,24 @@ void describe("installLocalExtensionFiles", () => {
 		});
 
 		assert.equal(fs.readFileSync(path.join(targetRoot, "config.json"), "utf-8"), "{}\n");
+	});
+});
+
+void describe("parsePackDryRunPaths", () => {
+	void it("reads paths from the npm <12 array shape", () => {
+		const stdout = JSON.stringify([{ files: [{ path: "b.ts" }, { path: "a.txt" }] }]);
+		assert.deepEqual(parsePackDryRunPaths(stdout), ["b.ts", "a.txt"]);
+	});
+
+	void it("reads paths from the npm >=12 object shape keyed by package name", () => {
+		const stdout = JSON.stringify({
+			"@teelicht/pi-superagents": { files: [{ path: "src/index.ts" }, { path: "README.md" }] },
+		});
+		assert.deepEqual(parsePackDryRunPaths(stdout), ["src/index.ts", "README.md"]);
+	});
+
+	void it("throws when no packaged files are reported", () => {
+		const stdout = JSON.stringify({ "empty-pkg": { files: [] } });
+		assert.throws(() => parsePackDryRunPaths(stdout), /did not report any packaged files/);
 	});
 });

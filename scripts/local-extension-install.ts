@@ -5,6 +5,7 @@
  * - derive the installable file list from `npm pack --dry-run --json`
  * - copy the packaged extension files into a local Pi extensions directory
  * - provide a simple CLI for refreshing the local development install
+ * - support the two-package layout by merging our extension with `pi-subagents`
  *
  * Important side effects:
  * - replaces the target extension directory while preserving user config and backups
@@ -22,13 +23,28 @@ export interface InstallLocalExtensionFilesOptions {
 	sourceRoot: string;
 	targetRoot: string;
 	relativePaths: string[];
+	/** Additional npm packages (e.g. `pi-subagents`) merged into the same target. */
+	additionalPackages?: AdditionalPackageSource[];
+}
+
+/**
+ * A secondary package whose packaged files are merged alongside our extension.
+ *
+ * Its paths fill gaps only: a path already provided by the primary source
+ * (`sourceRoot` / `relativePaths`) is never overwritten, so our manifest stays
+ * authoritative when both packages ship the same top-level file.
+ */
+export interface AdditionalPackageSource {
+	/** Human-readable package name for diagnostics. */
+	name: string;
+	/** Absolute path to the package root whose files are copied. */
+	root: string;
+	/** Relative file paths (as reported by `npm pack --dry-run`) to copy. */
+	relativePaths: string[];
 }
 
 interface NpmPackDryRunFileEntry {
 	path?: string;
-}
-
-interface NpmPackDryRunEntry {
 	files?: NpmPackDryRunFileEntry[];
 }
 
@@ -68,18 +84,43 @@ const USER_CONFIG_FILE = "config.json";
  * Preserves the user-owned config.json and its migration backups across
  * refreshes by saving and restoring them around target directory removal.
  *
- * @param options Source root, target root, and packaged relative file paths.
+ * When `additionalPackages` is provided, those packages' files are merged into
+ * the same target; the primary source (`sourceRoot`) wins on any path collision
+ * so our extension manifest stays authoritative.
+ *
+ * @param options Source root, target root, packaged relative file paths, and optional extra packages.
  * @returns Sorted list of copied relative paths.
  * @throws When a packaged file is missing or is not a regular file.
  */
 export function installLocalExtensionFiles(options: InstallLocalExtensionFilesOptions): string[] {
 	const sourceRoot = path.resolve(options.sourceRoot);
 	const targetRoot = path.resolve(options.targetRoot);
-	const relativePaths = [...new Set(options.relativePaths.map(normalizeRelativePath))].sort();
 
-	if (relativePaths.length === 0) {
+	// Build an ordered (relativePath, absoluteSourcePath) list from every package,
+	// primary first. `seen` keeps the first writer of a path so the primary package
+	// is never overwritten by a colliding secondary file.
+	type FileSpec = { relativePath: string; sourcePath: string };
+	const specs: FileSpec[] = [];
+	const seen = new Set<string>();
+	const addSpecs = (root: string, relativePaths: string[]): void => {
+		for (const relativePath of relativePaths) {
+			const normalized = normalizeRelativePath(relativePath);
+			if (seen.has(normalized)) continue;
+			seen.add(normalized);
+			specs.push({ relativePath: normalized, sourcePath: path.join(root, normalized) });
+		}
+	};
+
+	addSpecs(sourceRoot, options.relativePaths);
+	for (const pkg of options.additionalPackages ?? []) {
+		addSpecs(path.resolve(pkg.root), pkg.relativePaths);
+	}
+
+	if (specs.length === 0) {
 		throw new Error("No packaged files were provided for local extension installation.");
 	}
+
+	const relativePaths = specs.map((spec) => spec.relativePath).sort();
 
 	const userConfigPath = path.join(targetRoot, USER_CONFIG_FILE);
 	const existingUserConfig = fs.statSync(userConfigPath, { throwIfNoEntry: false })?.isFile()
@@ -95,19 +136,18 @@ export function installLocalExtensionFiles(options: InstallLocalExtensionFilesOp
 	fs.rmSync(targetRoot, { recursive: true, force: true });
 	fs.mkdirSync(targetRoot, { recursive: true });
 
-	for (const relativePath of relativePaths) {
-		const sourcePath = path.join(sourceRoot, relativePath);
-		const sourceStat = fs.statSync(sourcePath, { throwIfNoEntry: false });
+	for (const spec of specs) {
+		const sourceStat = fs.statSync(spec.sourcePath, { throwIfNoEntry: false });
 		if (!sourceStat) {
-			throw new Error(`Packaged file is missing from the source tree: ${relativePath}`);
+			throw new Error(`Packaged file is missing from the source tree: ${spec.relativePath}`);
 		}
 		if (!sourceStat.isFile()) {
-			throw new Error(`Packaged path is not a regular file: ${relativePath}`);
+			throw new Error(`Packaged path is not a regular file: ${spec.relativePath}`);
 		}
 
-		const targetPath = path.join(targetRoot, relativePath);
+		const targetPath = path.join(targetRoot, spec.relativePath);
 		fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-		fs.copyFileSync(sourcePath, targetPath);
+		fs.copyFileSync(spec.sourcePath, targetPath);
 		fs.chmodSync(targetPath, sourceStat.mode);
 	}
 
@@ -125,17 +165,36 @@ export function installLocalExtensionFiles(options: InstallLocalExtensionFilesOp
 /**
  * Parse the JSON output produced by `npm pack --dry-run --json`.
  *
+ * Accepts both shapes emitted across npm versions: an array of package records
+ * (npm < 12) and an object keyed by package name (npm >= 12). The first record
+ * that carries a `files` array is used.
+ *
  * @param stdout Raw JSON text emitted by npm.
- * @returns Sorted packaged file paths.
+ * @returns Packaged file paths in declared order.
  * @throws When the JSON shape does not include packaged files.
  */
-function parsePackDryRunPaths(stdout: string): string[] {
-	const parsed = JSON.parse(stdout) as NpmPackDryRunEntry[];
-	if (!Array.isArray(parsed) || parsed.length === 0) {
+export function parsePackDryRunPaths(stdout: string): string[] {
+	const parsed = JSON.parse(stdout) as NpmPackDryRunFileEntry | Record<string, NpmPackDryRunFileEntry>;
+
+	let entries: NpmPackDryRunFileEntry[] | undefined;
+	if (Array.isArray(parsed)) {
+		entries = parsed;
+	} else if (parsed && typeof parsed === "object") {
+		const records = parsed as Record<string, NpmPackDryRunFileEntry>;
+		for (const name of Object.keys(records)) {
+			const record = records[name];
+			if (record && Array.isArray(record.files)) {
+				entries = [record];
+				break;
+			}
+		}
+	}
+
+	if (!Array.isArray(entries) || entries.length === 0) {
 		throw new Error("npm pack --dry-run returned no package entries.");
 	}
 
-	const files = parsed[0]?.files ?? [];
+	const files = entries[0]?.files ?? [];
 	const relativePaths = files
 		.map((entry) => entry.path)
 		.filter((value): value is string => typeof value === "string" && value.length > 0);
@@ -225,18 +284,33 @@ function printHelp(): void {
 /**
  * Run the local installer CLI end to end.
  *
+ * Copies our packaged files plus `pi-subagents` (from the repository
+ * `node_modules`) into the target Pi extension directory so a single local
+ * debug install can load both packages of the two-package layout.
+ *
  * @param argv Command-line arguments after the script path.
  * @returns Process exit code.
  */
 function main(argv: string[]): number {
 	const scriptPath = fileURLToPath(import.meta.url);
 	const scriptDir = path.dirname(scriptPath);
+	const packageRoot = path.resolve(scriptDir, "..");
 	const { sourceRoot, targetRoot } = parseCliArgs(argv, scriptDir);
+
 	const packagedPaths = resolvePackagedPaths(sourceRoot);
+
+	// Merge the second package of the two-package layout so both extensions are
+	// present in the local debug install. Skip it gracefully if absent.
+	const subagentsRoot = path.join(packageRoot, "node_modules", "pi-subagents");
+	const additionalPackages = fs.existsSync(path.join(subagentsRoot, "package.json"))
+		? [{ name: "pi-subagents", root: subagentsRoot, relativePaths: resolvePackagedPaths(subagentsRoot) }]
+		: [];
+
 	const copiedPaths = installLocalExtensionFiles({
 		sourceRoot,
 		targetRoot,
 		relativePaths: packagedPaths,
+		additionalPackages,
 	});
 	const migration = applyInstallMigrations({
 		userConfigPath: path.join(targetRoot, USER_CONFIG_FILE),
@@ -248,7 +322,7 @@ function main(argv: string[]): number {
 	process.stdout.write(
 		[
 			`Installed local Pi extension refresh to ${targetRoot}`,
-			`Copied ${copiedPaths.length} packaged files from ${sourceRoot}`,
+			`Copied ${copiedPaths.length} packaged files from ${sourceRoot}${additionalPackages.length > 0 ? ` and ${additionalPackages.map((pkg) => pkg.name).join(", ")}` : ""}`,
 			...(migration.changes.length > 0 ? migration.changes.map((change) => `Migrated: ${change}`) : ["User config already current."]),
 			"",
 			"Restart pi to load the refreshed extension.",

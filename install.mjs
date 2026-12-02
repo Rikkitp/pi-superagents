@@ -31,7 +31,17 @@ const isMigrateConfig = args.includes("--migrate-config");
 
 if (isHelp) {
 	console.log(`
-pi-superagents - Pi extension for delegating tasks to subagents
+pi-superagents 2.0 - Pi extension for delegating tasks to Superpowers subagents
+
+This is a two-package install:
+  pi install npm:@teelicht/pi-superagents   # this extension (thin layer + agents)
+  pi install npm:pi-subagents               # the subagent tool + runtime
+
+Existing users keep modelTiers; nothing else migrates automatically. TUI settings
+from older releases are gone. Model tiers now take effect through Pi's own
+settings-file mapping under subagents.agentOverrides. The old top-level keys
+maxSubagentDepth and superagents.tools / superagents.extensions are accepted but
+inactive in 2.0.0.
 
 Usage:
   npx @teelicht/pi-superagents          Install the extension

@@ -15,18 +15,27 @@
 
 ```bash
 pi install npm:@teelicht/pi-superagents
+pi install npm:pi-subagents
 ```
 
 > [!NOTE]
 > Requires Pi `>=1.2.0` and Superpowers v6.4.1+ ([`superpowers` skills](https://skills.sh/obra/superpowers)), installable with `pi install git:github.com/obra/superpowers`.
 
-On install, the extension creates `config.json` from the bundled defaults and migrates existing configs in place with a timestamped backup. To remove:
+This is a two-package install: this package provides the thin layer and role
+agents, while [`pi-subagents`](https://github.com/nicobailon/pi-subagents)
+provides the `subagent` tool and runtime. On install, the extension creates
+`config.json` from the bundled defaults and migrates existing configs in place
+with a timestamped backup. Existing users keep `modelTiers`; TUI settings are
+gone, and tiers now take effect through Pi's `subagents.agentOverrides`
+settings-file mapping. To remove:
 
 ```bash
 pi remove npm:@teelicht/pi-superagents
 ```
 
-For local development, use the package shortcut for the repository-local installer:
+For local development, use the package shortcut for the repository-local
+installer. It copies both this package and `pi-subagents` (from `node_modules`)
+into the target extension directory so a single dev install loads both packages:
 
 ```bash
 pnpm run install:local
