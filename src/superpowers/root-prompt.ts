@@ -210,15 +210,13 @@ function buildDelegationContract(useSubagents: boolean, useTestDrivenDevelopment
 			"When a selected Superpowers skill calls for delegated work, you must use the `subagent` tool (provided by pi-subagents) rather than doing that delegated work inline.",
 			"This applies especially to implementation-plan execution, independent parallel investigations, bounded implementation, review, focused research, and debugging workflows.",
 			"Single dispatch: call `subagent` with `{agent, task}` and pass `async: false` so the call blocks until the child reports back.",
-			"Parallel dispatch: call `subagent` with `{workflow: \"parallel\", args: {tasks: [{agent, task, cwd?, model?}, ...]}}`; results come back in task order.",
+			'Parallel dispatch: call `subagent` with `{workflow: "parallel", args: {tasks: [{agent, task, cwd?, model?}, ...]}}`; results come back in task order.',
 			"During normal Superpowers dispatch, omit model overrides (top-level `model` and per-task `model` entries); built-in role model tiers are resolved through the current `superagents.modelTiers` configuration and arrive via the Pi settings-file key `subagents.agentOverrides`.",
 			"Pass a model override only when the user explicitly requests a one-off override; never infer or invent one.",
 			"This extension runtime policy overrides conflicting generic skill guidance about always specifying a model.",
 			"Superpowers-specific flags ride in the dispatched task text, not in `subagent` tool arguments.",
 			...(useTestDrivenDevelopment !== undefined
-				? [
-						`When dispatching implementation tasks, the task text must begin with the line \`Implementer mode: ${useTestDrivenDevelopment ? "tdd" : "direct"}\`.`,
-					]
+				? [`When dispatching implementation tasks, the task text must begin with the line \`Implementer mode: ${useTestDrivenDevelopment ? "tdd" : "direct"}\`.`]
 				: []),
 			"Review dispatches carry their review-scope marker lines (for example `Review scope: task`) in the task text for `sp-review`.",
 			"Do not skip subagent delegation merely because you can do the work yourself.",
@@ -309,7 +307,7 @@ function buildTaskSchedulingContract(taskScheduling: "sequential" | "parallel", 
 		"For implementation plans, compose subagent-driven-development, dispatching-parallel-agents, and using-git-worktrees.",
 		"A Task includes all of its Steps. Never dispatch or review individual Steps.",
 		"Build conservative dependency-ready waves of at most 8 Tasks; overlapping or ambiguous Tasks stay sequential.",
-		"Dispatch each ready wave as one parallel `subagent` call: `{workflow: \"parallel\", args: {tasks: [{agent, task, cwd?, model?}, ...]}}`; results come back in task order.",
+		'Dispatch each ready wave as one parallel `subagent` call: `{workflow: "parallel", args: {tasks: [{agent, task, cwd?, model?}, ...]}}`; results come back in task order.',
 		"Parallel scheduling with worktrees enabled is approval to create Task worktrees; do not ask again for every wave.",
 		"When worktrees are enabled, pi-subagents isolates each parallel wave in a managed git worktree; when a Task must run in a specific location, pass its absolute path as that task's `cwd` in the parallel `args.tasks` entries.",
 		reviewCadence === "final-only"

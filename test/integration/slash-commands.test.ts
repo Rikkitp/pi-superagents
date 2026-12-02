@@ -501,15 +501,9 @@ void describe("lean superpowers slash commands", { skip: !available ? "slash-com
 		};
 
 		const customEntriesDir = createEntriesDir({
-			"sp-review.md": [
-				"---",
-				"name: sp-review",
-				"description: Run code review",
-				"command: sp-review",
-				"entrySkill: using-superpowers",
-				"---",
-				"Custom review entrypoint.",
-			].join("\n"),
+			"sp-review.md": ["---", "name: sp-review", "description: Run code review", "command: sp-review", "entrySkill: using-superpowers", "---", "Custom review entrypoint."].join(
+				"\n",
+			),
 		});
 
 		const config = createEffectiveConfig({

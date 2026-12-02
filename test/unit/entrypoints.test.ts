@@ -39,25 +39,8 @@ function createEntriesDir(files: Record<string, string>): string {
 void describe("loadEntrypointAgents", () => {
 	void it("loads entrypoint files with parsed frontmatter fields", () => {
 		const dir = createEntriesDir({
-			"sp-alpha.md": [
-				"---",
-				"name: sp-alpha",
-				"description: First entrypoint",
-				"command: alpha-cmd",
-				"entrySkill: brainstorming",
-				"skills: a, b",
-				"---",
-				"Alpha body",
-			].join("\n"),
-			"sp-beta.md": [
-				"---",
-				"name: sp-beta",
-				"description: Second entrypoint",
-				"command: sp-beta",
-				"entrySkill: using-superpowers",
-				"---",
-				"Beta body",
-			].join("\n"),
+			"sp-alpha.md": ["---", "name: sp-alpha", "description: First entrypoint", "command: alpha-cmd", "entrySkill: brainstorming", "skills: a, b", "---", "Alpha body"].join("\n"),
+			"sp-beta.md": ["---", "name: sp-beta", "description: Second entrypoint", "command: sp-beta", "entrySkill: using-superpowers", "---", "Beta body"].join("\n"),
 		});
 
 		const agents = loadEntrypointAgents(dir);
@@ -84,14 +67,7 @@ void describe("loadEntrypointAgents", () => {
 
 	void it("defaults command to the agent name when command is missing", () => {
 		const dir = createEntriesDir({
-			"sp-gamma.md": [
-				"---",
-				"name: sp-gamma",
-				"description: No explicit command",
-				"entrySkill: using-superpowers",
-				"---",
-				"Gamma body",
-			].join("\n"),
+			"sp-gamma.md": ["---", "name: sp-gamma", "description: No explicit command", "entrySkill: using-superpowers", "---", "Gamma body"].join("\n"),
 		});
 
 		const agents = loadEntrypointAgents(dir);

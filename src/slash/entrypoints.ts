@@ -33,7 +33,12 @@ export interface EntrypointAgent {
  * @returns Trimmed entries, or an empty array when absent/blank.
  */
 function parseCommaSeparated(value: string | undefined): string[] {
-	return value?.split(",").map((entry) => entry.trim()).filter(Boolean) ?? [];
+	return (
+		value
+			?.split(",")
+			.map((entry) => entry.trim())
+			.filter(Boolean) ?? []
+	);
 }
 
 /**

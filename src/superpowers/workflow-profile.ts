@@ -12,8 +12,8 @@
  * - none; this module is pure and safe to unit test
  */
 
-import type { EntrypointAgent } from "../slash/entrypoints.ts";
 import type { ExtensionConfig, ReviewCadence, TaskScheduling } from "../shared/types.ts";
+import type { EntrypointAgent } from "../slash/entrypoints.ts";
 
 export interface SuperpowersWorkflowOverrides {
 	useSubagents?: boolean;

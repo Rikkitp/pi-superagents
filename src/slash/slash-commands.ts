@@ -19,13 +19,13 @@
  */
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ExtensionConfig, SubagentState } from "../shared/types.ts";
 import { resolveAvailableSkill, resolveSkills } from "../shared/skills.ts";
+import type { ExtensionConfig, SubagentState } from "../shared/types.ts";
 import { createSuperpowersPromptDispatcher } from "../superpowers/prompt-dispatch.ts";
 import { buildSuperpowersVisiblePromptSummary } from "../superpowers/root-prompt.ts";
 import { buildResolvedSkillEntryPrompt } from "../superpowers/skill-entry.ts";
-import { parseSuperpowersWorkflowArgs, resolveSuperpowersRunProfile, validateSuperpowersRunProfile, type ResolvedSuperpowersRunProfile } from "../superpowers/workflow-profile.ts";
-import { loadEntrypointAgents, type EntrypointAgent } from "./entrypoints.ts";
+import { parseSuperpowersWorkflowArgs, type ResolvedSuperpowersRunProfile, resolveSuperpowersRunProfile, validateSuperpowersRunProfile } from "../superpowers/workflow-profile.ts";
+import { type EntrypointAgent, loadEntrypointAgents } from "./entrypoints.ts";
 
 /**
  * Config source type: either a static config object or a config accessor function.
@@ -168,7 +168,7 @@ function registerSuperpowersCommand(
  * @param entriesDir Directory containing interactive entrypoint agent markdown files.
  * @param reloadConfig Optional callback to reload config after changes (reserved for future overlays).
  */
-export function registerSlashCommands(pi: ExtensionAPI, state: SubagentState, configSource: ConfigSource, entriesDir: string, reloadConfig?: () => void): void {
+export function registerSlashCommands(pi: ExtensionAPI, state: SubagentState, configSource: ConfigSource, entriesDir: string, _reloadConfig?: () => void): void {
 	const dispatcher = createSuperpowersPromptDispatcher(pi);
 
 	// Register commands from the interactive entrypoint agent files
