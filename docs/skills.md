@@ -22,30 +22,36 @@ Git packages are resolved through their `pi.skills` metadata only. Repo roots ar
 
 ## Usage
 
+The `subagent` tool is provided by the `pi-subagents` package. Superpowers dispatch uses its model-facing launch fields:
+
 ```typescript
-// Role agent with skills from its default policy/frontmatter
-{ agent: "sp-recon", task: "Inspect the auth flow" }
+// Single dispatch: skills come from the role agent's frontmatter
+{ agent: "sp-recon", task: "Inspect the auth flow", async: false }
 
-// Override skills at runtime
-{ agent: "sp-implementer", task: "Implement auth", skill: "test-driven-development" }
-
-// Disable all skills (including agent defaults)
-{ agent: "sp-research", task: "Check the SDK docs", skill: false }
-
-// Parallel tasks can override skills per task
-{ tasks: [
-  { agent: "sp-research", task: "Check config", skill: "openai-docs" },
-  { agent: "sp-review", task: "Review the diff", skill: false }
-] }
+// Parallel dispatch; Superpowers flags ride in the task text
+{
+  workflow: "parallel",
+  async: false,
+  worktree: true,
+  args: { tasks: [
+    { agent: "sp-implementer", task: "Implementer mode: tdd
+Implement auth" },
+    { agent: "sp-review", task: "Review scope: task
+Review the diff" }
+  ] }
+}
 ```
+
+**Per-call `skill` override is lost in 2.0.0.** There is no `skill` (or `skills`) field on the model-facing `subagent` schema, so skills can no longer be overridden or disabled per call. Skills are per-agent frontmatter: each role agent declares its own `skills:` list, which pi-subagents resolves for that child. To change a role's skills, edit the role agent's frontmatter (for example `agents/sp-debug.md` declares `systematic-debugging`); there is no per-call knob. TDD guidance is not a skill override either — it rides in the task text as the `Implementer mode: tdd` line, and `sp-implementer` has no fixed skill list of its own.
 
 ## Injection Format
 
-```xml
-<skill name="safe-bash">
-[skill content from SKILL.md, frontmatter stripped]
-</skill>
-```
+Two delivery paths remain:
+
+- **Root session**: the extension inlines the full content of `using-superpowers`, the active entry skill, and entrypoint root lifecycle skills into the Superpowers root prompt so the root session can follow them without re-reading files.
+- **Bounded role agents**: skills declared in the role agent's frontmatter are resolved by pi-subagents and delivered through Pi's normal skill mechanism for that child session.
+
+In both cases the skill content is the `SKILL.md` body with frontmatter stripped.
 
 ## Skill Frontmatter
 
@@ -65,7 +71,7 @@ scope: root   # optional
 | `description` | Yes | Short description of when to use the skill |
 | `scope` | No | `root` restricts the skill to root-planning agents only; omit or use `agent` for skills available to all roles |
 
-Skills with `scope: root` are orchestration-level skills that should never be delegated to bounded role agents (e.g., `sp-recon`, `sp-implementer`). The runtime enforces this restriction automatically.
+Skills with `scope: root` are orchestration-level skills that should never be delegated to bounded role agents (e.g., `sp-recon`, `sp-implementer`). The extension enforces this restriction when resolving root-session skills (bootstrap, entry, and lifecycle skills); bounded roles resolve their own frontmatter skills through pi-subagents.
 
 ## Agent Frontmatter
 
@@ -87,7 +93,7 @@ skills: verification-before-completion
 ---
 ```
 
-The `subagent` tool is the one the upstream Superpowers skills reference as "subagent from pi-subagents". Pi-superagents is the pi-subagents-compatible fork; the tool description states this and its actual capabilities (synchronous single, parallel, and forked-context dispatch — no async, chain, or resume/status) so models connect the skill reference to this tool.
+The `subagent` tool is the one the upstream Superpowers skills reference as "subagent from pi-subagents". It is provided by the `pi-subagents` package itself; pi-superagents is a thin layer on top of it and adds no delegation tool of its own (only the two Plannotator review bridges). The tool supports blocking single dispatch (`async: false`), parallel dispatch (`workflow: "parallel"` with `args.tasks`), top-level `model` overrides, and `worktree: true` worktree isolation; there is no fork session mode and no resume mechanism in pi-subagents 0.90.
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -101,20 +107,18 @@ The `subagent` tool is the one the upstream Superpowers skills reference as "sub
 
 ### Bounded Role Agent Fields
 
-Bounded role agents (delegated to subagents) support:
+Bounded role agents (`agents/sp-*.md`) use the pi-subagents frontmatter fields:
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `name` | Yes | Agent identifier |
+| `name` | Yes | Agent identifier used by the `subagent` tool |
 | `description` | No | Short description |
-| `kind` | No | `role` for bounded delegated roles; omit for legacy behavior |
-| `execution` | No | `headless` for bounded delegated roles |
-| `skills` | No | Comma-separated skills injected into delegated subagent prompts |
-| `extensions` | No | Comma-separated Pi extension entrypoints to append for this agent |
-| `model` | No | Default model tier or concrete model ID |
-| `tools` | No | Comma-separated list of baseline tool names available to this agent. Global `superagents.tools` entries are appended at launch time. |
-| `maxSubagentDepth` | No | Maximum subagent delegation depth (0 disables delegation) |
-| `session-mode` | No | `standalone`, `lineage-only`, or `fork`. Built-in bounded roles default to `lineage-only`. |
+| `skills` | No | Comma-separated skills resolved for the child (e.g., `sp-debug` declares `systematic-debugging`) |
+| `tools` | No | Comma-separated list of tool names available to this agent (e.g., `bash, write`) |
+| `maxSubagentDepth` | No | Maximum subagent delegation depth (0 disables delegation; all bundled bounded roles ship with `0`) |
+| `defaultContext` | No | `fresh` for an isolated child context (all bundled bounded roles ship with `fresh`) |
+
+Bounded roles carry no `model` frontmatter tier in 2.0.0: role model routing comes from `superagents.roleTiers`/`superagents.modelTiers`, reconciled into pi-subagents' `subagents.agentOverrides` in the user Pi settings file (see [Configuration Reference](configuration.md#model-tiers)).
 
 ## Entrypoint Lifecycle Skills
 
@@ -126,7 +130,7 @@ Pi discovers skills dynamically from the installed Superpowers package; Pi Super
 
 `diagnosing-superpowers` (Superpowers v6.4.1) is diagnostic, not workflow-entry: it remains model-invocable when the user asks "figure out what went wrong with superpowers in this session" and works through `/skill:diagnosing-superpowers`. It reads Pi session transcripts itself and dispatches its analyst subagents through the bundled `subagent` tool; the extension requires no additional wiring for it.
 
-Command-scoped workflow toggles can be changed through `/sp-settings`; model tier edits in the same overlay use a type-to-search picker backed by PI's authenticated model registry. The picker accepts `q` as search text, scrolls through all filtered results rather than only the visible page, and is followed by a thinking-level picker for the tier.
+Command-scoped workflow toggles and model tiers are configured in `config.json` (see the [Configuration Reference](configuration.md#command-behavior-presets)); the `/sp-settings` overlay from earlier releases is removed in 2.0.0.
 
 Bundled entrypoint assignments:
 
@@ -161,40 +165,42 @@ in sessions where a Superpowers command has been explicitly activated.
 
 ## Parallel SDD Task Scheduling
 
-When `/sp-implement-parallel` runs—or another implementation command resolves `taskScheduling: "parallel"`, `useSubagents: true`, and `worktrees.enabled: true`—the root session controller drives the implementation plan in waves. The controller composes the three existing upstream Superpowers skills — `subagent-driven-development`, `dispatching-parallel-agents`, and `using-git-worktrees` — **without forking or editing them**:
+When `/sp-implement-parallel` runs—or another implementation command resolves `taskScheduling: "parallel"`, `useSubagents: true`, and `worktrees.enabled: true`—the root session controller drives the implementation plan in dependency-ready waves. The controller composes the three existing upstream Superpowers skills — `subagent-driven-development`, `dispatching-parallel-agents`, and `using-git-worktrees` — **without forking or editing them**:
 
 - `subagent-driven-development` is authoritative for SDD scripts, plan workspace and ledger, handoff artifacts, and final cleanup. The active command's `reviewCadence` may override its review timing.
 - `dispatching-parallel-agents` provides the wave-building and dependency-ready heuristics.
-- `using-git-worktrees` provides the directory convention and safety rules for the per-Task worktrees.
+- `using-git-worktrees` provides the directory convention and safety rules for root-session worktree setup.
+
+Each ready wave is dispatched as one parallel `subagent` call — `{workflow: "parallel", args: {tasks: [{agent, task, cwd?, model?}, ...]}}` — with top-level `worktree: true`. pi-subagents isolates each parallel child in a managed git worktree and cleans it up; when a Task must run in a specific location, the controller passes that absolute path as the Task's `cwd` in the parallel `args.tasks` entries instead.
 
 A **Task** is the whole numbered block of Steps from the implementation plan. The controller dispatches all Steps of one Task together to a single `sp-implementer` session — it never dispatches or reviews individual Steps. `reviewCadence: "per-task"` retains the upstream task/re-review/final mapping. `"final-only"` skips and runtime-rejects task/re-review dispatches, integrates successful Task commits in Task-number order, then runs `Review scope: branch` alone against the whole-plan diff. This marker works on `main`; the review base is `HEAD` recorded before Task 1, not `git merge-base main HEAD`.
 
-Sequential scheduling keeps Pi-owned Task order only: one complete Task at a time, with no parallel writers and no persistent Task worktrees. The Task-includes-all-Steps rule still holds.
+Sequential scheduling keeps Pi-owned Task order only: one complete Task at a time, with no parallel writers and no worktrees. The Task-includes-all-Steps rule still holds.
 
-Worktree lifecycle for parallel SDD waves is described in the [Worktree Isolation reference](worktrees.md#two-kinds-of-parallel-worktree): the controller pre-creates one persistent worktree per Task under the configured worktree root. Per-task cadence reuses it across implement → review → fix → re-review; final-only cadence integrates successful implementation commits before the single final review. Ordinary parallel calls still get ephemeral, extension-owned worktrees.
+Worktree isolation for parallel SDD waves is owned by pi-subagents (managed worktrees per parallel child, launched with `worktree: true` at the top level of the parallel call) — the controller no longer pre-creates or patches per-Task worktrees itself. Per-task cadence re-dispatches through the same Task `cwd` across implement, review, fix, and re-review; final-only cadence integrates successful implementation commits before the single final review. Successful Task commits integrate in Task-number order, then the Task worktrees are cleaned. See the [Worktree Isolation reference](worktrees.md) for the full lifecycle and fallbacks.
 
 ## Child Lifecycle Tools
 
 Child lifecycle tools (`subagent_done`, `caller_ping`) are owned by the pi-subagents package for semantic completion signaling and parent request handling. These are internal child-only tools; they are not general-purpose delegation tools and are not listed in the parameters API.
 
-Shared tool names or tool extension paths can be configured once with `superagents.tools`. The bundled default config uses this for the common read-only baseline (`read`, `grep`, `find`, `ls`). The runtime appends those entries to each agent's resolved baseline tools after role policy and removes duplicates, so common tools do not need to be repeated in every `agents/*.md` frontmatter block.
+The `superagents.tools` and `superagents.extensions` config keys remain accepted for compatibility but are **inactive in 2.0.0**: pi-subagents launches the children, and child capabilities come from each role agent's `tools:` frontmatter plus pi-subagents' own tool policy. The bundled default config still lists the common read-only baseline (`read`, `grep`, `find`, `ls`) under `superagents.tools` as documentation of that baseline.
 
 ## Missing Skills
 
-For delegated subagent runs, missing skills are reported in the result summary and execution continues with the skills that were found. For root Superpowers entry-skill flows, missing required entry or entrypoint lifecycle skills block prompt dispatch so the user can fix the configuration.
+For delegated subagent runs, missing role frontmatter skills are reported by pi-subagents in its run output and execution continues with the skills that were found. For root Superpowers entry-skill flows, missing required `using-superpowers`, entry, or entrypoint lifecycle skills block prompt dispatch so the user can fix the configuration.
 
 ## Status Visibility
 
-Inline subagent result rows show each run's compact runtime-confirmed model label. Open `/subagents-status` and select an active or recent subagent run to see the runtime-confirmed model, effective thinking level when available, and resolved skill names injected for that run. Skill details include default agent skills, runtime `skill` overrides, and TDD skill injection from the explicit `useTestDrivenDevelopment` tool parameter. Missing skills are shown as warnings in the selected run details.
+Subagent runs are surfaced by the pi-subagents package (its inline result rendering and status UI); pi-superagents no longer ships the `/subagents-status` overlay. Use the pi-subagents status surface to inspect active and recent runs, including the runtime-confirmed model, thinking level, and resolved skills for each run.
 
 ## Role Output
 
-Skills and role prompts should return findings in the assistant response. Pi Superagents forwards that response through the `subagent` tool result and preserves optional debug artifacts outside the repository. For SDD execution, the installed upstream `subagent-driven-development` skill is authoritative for scripts, plan workspace and ledger, handoff artifacts, review/fix cadence, retry and adjudication rules, and final cleanup. Pi's generated contract supplies only role names, the three local review-scope markers, conditional `resumeSession`, Task scheduling, and parallel Task-worktree orchestration. After a clean final branch review, complete upstream's final cleanup before invoking `finishing-a-development-branch`.
+Skills and role prompts should return findings in the assistant response. pi-subagents forwards that response through the `subagent` tool result. For SDD execution, the installed upstream `subagent-driven-development` skill is authoritative for scripts, plan workspace and ledger, handoff artifacts, review/fix cadence, retry and adjudication rules, and final cleanup. The generated root contract supplies only role names, the three local review-scope markers, fresh-`sp-implementer` fix dispatch (there is no resume mechanism in 2.0.0), Task scheduling, and parallel worktree orchestration. After a clean final branch review, complete upstream's final cleanup before invoking `finishing-a-development-branch`.
 
-Subagent results are rendered as compact inline lines in the Pi conversation. Collapsed view shows the agent name, compact runtime-confirmed model label, task, status, and current tool activity. Expanded view reveals model, thinking level when available, skills, recent tools, output preview, errors, and artifact paths. This keeps long-running Superpowers workflows readable without scrolling through verbose output.
+Subagent results are rendered by pi-subagents in the Pi conversation, keeping long-running Superpowers workflows readable without scrolling through verbose output.
 
 ## Release Notes
 
 Skill discovery and injection behavior are part of the public extension contract. Before publishing changes to skill paths, frontmatter handling, scope enforcement, or missing-skill behavior, update this reference, `README.md`, and `CHANGELOG.md`, then follow the [Release Process](releases.md).
 
-The extension passes explicit project and Pi agent directories to Pi's skill loader so discovery remains stable across Pi 0.67 and 0.68 runtimes.
+Skill discovery targets Pi `>=1.2.0` runtimes; project-local inputs load only under Pi project trust (see the [Configuration Reference](configuration.md#project-trust)).

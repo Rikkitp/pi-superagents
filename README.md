@@ -1,6 +1,6 @@
 # @teelicht/pi-superagents
 
-[Pi agent-harness](https://pi.dev) extension to support [Superpowers](https://github.com/obra/superpowers) workflows using subagents. The official Superpowers Pi package registers its skills and automatic bootstrap with Pi. By default, pi-superagents suppresses that automatic bootstrap while keeping the installed skills available for explicit or trigger-driven use.
+[Pi agent-harness](https://pi.dev) extension: a [Superpowers](https://github.com/obra/superpowers) workflow layer on top of the [`pi-subagents`](https://github.com/nicobailon/pi-subagents) package. The official Superpowers Pi package registers its skills and automatic bootstrap with Pi. By default, pi-superagents suppresses that automatic bootstrap while keeping the installed skills available for explicit or trigger-driven use.
 
 ## Features
 
@@ -8,8 +8,8 @@
 - **Role-Specific Agents**: Thin agents-layer for every phase of the development lifecycle.
 - **Model Tiers & Command Settings**: Abstract model selection (cheap, balanced, max) for each agent. One model and optional thinking level can be configured per tier. Custom tiers are possible. Models, tier thinking, and command-scoped behavior toggles are configured in `config.json`.
 - **Plannotator Integration**: Optional event bridge to [Plannotator](https://plannotator.ai/) for browser-based spec/plan review and approval (setting).
-- **Worktree Isolation**: Optional git worktree creation for parallel tasks to prevent filesystem conflicts. Worktree-backed parallel children are joined before cleanup; worktree policy is unchanged.
-- **Subagent Extension & Tool Defaults**: Child subagent execution is owned by the `pi-subagents` package. The `superagents.extensions` and `superagents.tools` keys are still accepted for config compatibility but no longer inject child policy; role agent `tools:`/`skills:` frontmatter (plus `superagents.tools` documentation of the shared read-only baseline) controls child capabilities.
+- **Worktree Isolation**: Optional git worktree isolation for parallel Superpowers runs, owned by the `pi-subagents` package. When a command resolves `worktrees.enabled: true`, parallel waves are launched with the pi-subagents `worktree: true` launch field and each child runs in a managed git worktree; when disabled, no worktrees are created at all.
+- **Subagent Extension & Tool Defaults**: Child subagent execution is owned by the `pi-subagents` package. The `superagents.extensions` and `superagents.tools` keys remain accepted for config compatibility but are inactive in 2.0.0; child capabilities come from the role agents' `tools:`/`skills:` frontmatter, which pi-subagents reads.
 
 ## Installation
 
@@ -25,9 +25,11 @@ This is a two-package install: this package provides the thin layer and role
 agents, while [`pi-subagents`](https://github.com/nicobailon/pi-subagents)
 provides the `subagent` tool and runtime. On install, the extension creates
 `config.json` from the bundled defaults and migrates existing configs in place
-with a timestamped backup. Existing users keep `modelTiers`; TUI settings are
-gone, and tiers now take effect through Pi's `subagents.agentOverrides`
-settings-file mapping. To remove:
+with a timestamped backup. Only the `modelTiers` mapping is migrated; nothing
+else is. The TUI settings overlay and run history from earlier releases are
+gone, and all workflow toggles now live in `config.json`, with model tiers
+taking effect through Pi's `subagents.agentOverrides` settings-file mapping.
+To remove:
 
 ```bash
 pi remove npm:@teelicht/pi-superagents
@@ -54,7 +56,7 @@ With `superagents.makeSuperpowersSkillsOptInOnly: true` (default), the automatic
 
 ## Documentation
 
-- **[Configuration](docs/configuration.md)** - Configuration reference: model tiers, commands, project trust, run history, and settings.
+- **[Configuration](docs/configuration.md)** - Configuration reference: model tiers and role tiers, commands, project trust, and config diagnostics.
 - **[Worktree Isolation](docs/worktrees.md)** - Git worktree setup.
 - **[Parameters API](docs/parameters.md)** - Full parameter reference for the `subagent` tool.
 - **[Skills Reference](docs/skills.md)** - Skill locations, injection, and frontmatter.
@@ -62,7 +64,6 @@ With `superagents.makeSuperpowersSkillsOptInOnly: true` (default), the automatic
 
 ## Credits
 
-- This was originally a fork of [pi-subagents](https://github.com/nicobailon/pi-subagents), so thanks for all the ground-work. This repo however moved far off the original.
-- [pi-interactive-subagents](https://github.com/hazat/pi-interactive-subagents) for the session-mode implementation.
+- [pi-subagents](https://github.com/nicobailon/pi-subagents) — the subagent runtime this layer builds on: it launches the children, renders results, owns worktree isolation, and provides the status UI. Thanks for all the ground work.
 - [@tintinweb/pi-subagents](https://github.com/tintinweb/pi-subagents) for UI inspiration.
 - And of course [Pi](https://pi.dev) for the awesome foundation.

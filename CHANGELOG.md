@@ -1,6 +1,9 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.0] - 2026-11-30
+
+Documentation is rebased on the pi-subagents runtime: the configuration, parameters, skills, and worktree references describe the two-package install, the blocking dispatch contract, `args.tasks` parallel waves with pi-subagents-managed worktrees, and the `subagents.agentOverrides` tier mapping.
+
 - Added E2E smoke tests for the two-package install and pi-subagents dispatch (`test/e2e/`): sandbox-install verifies both packages load with `subagent`, `superpowers_plan_review`, and `superpowers_spec_review` registered plus our `agents/` dir; extension-loading loads both extensions and checks single dispatch; subagent tool tests cover single + parallel (pi-subagents `{workflow:parallel, args:{tasks}}`) dispatch and the spec-review fail-soft fallback. The optional `@marcfargas/pi-test-harness` is required — when absent or the npm registry is unreachable, the suites skip cleanly rather than fail.
 - Removed the hand-written subagent execution core (child launcher, the `subagent` tool, `subagent_done`/`caller_ping` lifecycle, artifact cleanup, and the settings TUI); all subagent execution is now owned by the hard `pi-subagents` dependency. When `pi-subagents` is missing, the extension prints a one-shot install instruction at startup and notifies once per session.
 - Added the `superagents.roleTiers` config key (role agent name -> model tier name). The mapping is reconciled into pi-subagents' `subagents.agentOverrides` in the user Pi settings file at config load, idempotently and without touching foreign settings.

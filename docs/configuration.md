@@ -12,6 +12,30 @@ Bundled defaults ship inside the package and provide sensible baseline values. U
 
 This file is user-owned. A fresh install creates it by copying the bundled defaults, including behavior flags for the built-in Superpowers entrypoint commands.
 
+## Config Files
+
+Two files are involved in 2.0.0:
+
+- **`superagents.*`** — everything in this reference lives in the extension's own config file, `~/.pi/agent/extensions/subagent/config.json` (bundled defaults: `default-config.json`, example: `config.example.json`).
+- **`subagents.agentOverrides`** — the model-tier mapping is *written by the extension* into the **user Pi settings file**, `~/.pi/agent/settings.json` (project-scoped `<projectRoot>/.pi/settings.json` is read by pi-subagents but never written by us). See [Tier Mapping](#tier-mapping-roltiers--subagentsagentoverrides) for ownership rules.
+
+## Tier Mapping (`roleTiers` → `subagents.agentOverrides`)
+
+`superagents.roleTiers` maps the five managed role agents (`sp-recon`, `sp-research`, `sp-implementer`, `sp-review`, `sp-debug`) to `modelTiers` tier names. At config load, the extension reconciles this mapping **idempotently** into `subagents.agentOverrides.<agent>` entries in the user Pi settings file, where pi-subagents reads them.
+
+Ownership rules:
+
+- **Managed fields:** only `model` and `thinking` on the five managed role-agent entries are written. A tier resolving `model: "default"` (the session-model sentinel) without a `thinking` level writes no entry for that role, so the role simply inherits the session model.
+- **Foreign settings preserved:** every other key in the settings file — top-level, other `subagents.*` keys, non-managed agent entries, and non-managed fields on managed agents — is preserved value-for-value.
+- **Managed fields are overwritten:** because the extension re-reconciles on every config load, manual edits you make directly to `subagents.agentOverrides.sp-*` `model`/`thinking` values are **overwritten on the next load**. Change tiers in `config.json` (`modelTiers`/`roleTiers`), not in the settings file. Entries that end up empty are removed.
+
+## Accepted-but-inactive Keys
+
+Keys that remain accepted for config compatibility but do nothing in 2.0.0 (child subagent execution is owned by the `pi-subagents` package):
+
+- **`superagents.extensions`** and **`superagents.tools`** — still validated and stored (the bundled default documents the common read-only baseline under `tools`), but no longer injected into child processes. Child capabilities come from the role agents' `tools:`/`skills:` frontmatter, which pi-subagents reads.
+- **Top-level `maxSubagentDepth`** — this is a **removed key**, not an inert one: config validation reports it as removed and fails closed until you delete it. Per-agent delegation depth now lives in each role agent's `maxSubagentDepth` frontmatter (all bundled bounded roles ship with `0`).
+
 At runtime, user config merges on top of the bundled defaults. You only need to edit the settings you want to change. Full parseable examples are available in:
 
 ```text
@@ -47,15 +71,15 @@ preserve existing `config.json.bak-*` migration backups.
 
 If `config.json` matches the bundled default, the extension may show a non-blocking notice. This is valid for fresh installs; edit only the behavior flags you want to change.
 
-When Pi starts, the extension shows a notification with the config path and exact diagnostics. You can also inspect diagnostics with:
+When Pi starts, the extension shows a one-shot notification with the config path and exact diagnostics. You can also inspect user config parseability from the shell with:
 
 ```text
-/sp-settings
+npx @teelicht/pi-superagents --check-config
 ```
 
-## No Async Configuration
+## Blocking Execution Contract
 
-Execution is strictly synchronous and blocking. There is no `async`, `wait`, `collect`, or `cancel` frontmatter key or config key. Child execution and the child lifecycle tools (`subagent_done`, `caller_ping`) are owned by the pi-subagents package; they are not user-configurable delegation controls.
+Superpowers dispatch is a blocking contract: generated prompts instruct `async: false` on every `subagent` call so each dispatch waits for its child. The pi-subagents tool natively supports its own async runs, but the Superpowers workflow never uses them, and there is no `async`, `wait`, `collect`, or `cancel` frontmatter key or config key. Child execution and the child lifecycle tools (`subagent_done`, `caller_ping`) are owned by the pi-subagents package; they are not user-configurable delegation controls.
 
 ## Repository Quality Configuration
 
@@ -67,10 +91,12 @@ Slash commands are registered from interactive entrypoint agent frontmatter, not
 
 | Command | Description | Policy Settings |
 |---|---|---|
-| `sp-implement` | Run an implementation task sequentially through the Superpowers flow | `taskScheduling: "sequential"`, `reviewCadence: "per-task"`, `useSubagents: true`, `useTestDrivenDevelopment: true`, `useBranches: false`, `worktrees: { enabled: false }` |
-| `sp-implement-parallel` | Run dependency-ready implementation Tasks in isolated parallel worktrees | `taskScheduling: "parallel"`, `reviewCadence: "per-task"`, `useSubagents: true`, `useTestDrivenDevelopment: true`, `useBranches: false`, `worktrees: { enabled: true }` |
+| `sp-implement` | Run an implementation task sequentially through the Superpowers flow | `taskScheduling: "sequential"`, `reviewCadence: "per-task"`, `useSubagents: true`, `useTestDrivenDevelopment: true`, `useBranches: true`, `worktrees: { enabled: false }` |
+| `sp-implement-parallel` | Run dependency-ready implementation Tasks in isolated parallel worktrees | `taskScheduling: "parallel"`, `reviewCadence: "per-task"`, `useSubagents: true`, `useTestDrivenDevelopment: true`, `useBranches: true`, `worktrees: { enabled: false }` |
 | `sp-brainstorm` | Brainstorm a task and save a spec, optionally review it with Plannotator | `usePlannotator: true` |
 | `sp-plan` | Plan a task with optional Plannotator plan review | `usePlannotator: true` |
+
+The bundled `sp-implement-parallel` preset ships with `worktrees.enabled: false`; because parallel scheduling is rejected before dispatch unless `useSubagents: true` and `worktrees.enabled: true` are both set, enable `worktrees` for that command in your `config.json` before running it.
 
 Each built-in command has a corresponding bundled interactive entrypoint agent file, including `agents/sp-implement.md` and `agents/sp-implement-parallel.md`. The entrypoint agent file provides command metadata (name, description, command name, entry skill) and root lifecycle skills. The command preset in `config.json` only controls runtime behavior flags.
 
@@ -78,23 +104,17 @@ Built-in command behavior can be augmented or overridden by user config. Setting
 
 ## Project Trust
 
-On Pi 0.79+, `pi-superagents` mirrors Pi's project-trust decision through `ctx.isProjectTrusted()`. The following project-local inputs load only when the current Pi context reports the project as trusted:
+`pi-superagents` mirrors Pi's project-trust decision through `ctx.isProjectTrusted()`. The following project-local inputs load only when the current Pi context reports the project as trusted:
 
-- **Project-local agents** (`.agents/*.md`, `.pi/agents/*.md`) used for runtime subagent delegation.
-- **Project skills** — see the [Skills Reference](skills.md#skills-reference) for the full project skill path policy.
-- **Project skill packages** (`.pi/npm/node_modules/*` and `.pi/git/<host>/<path segments>`, both via `package.json -> pi.skills`). See the [Skills Reference](skills.md#skills-reference) for the git package discovery rules.
+- **Project skills** — see the [Skills Reference](skills.md#skill-locations-project-first-precedence) for the full project skill path policy.
+- **Project skill packages** (`.pi/npm/node_modules/*` and `.pi/git/<host>/<path segments>`, both via `package.json -> pi.skills`). See the [Skills Reference](skills.md#skill-locations-project-first-precedence) for the git package discovery rules.
 - **Project settings skill entries** (`.pi/settings.json -> skills`).
-- **Project agent frontmatter `extensions:`** entries. Untrusted project agents do not contribute to child Pi `--extension` flags.
 
-User-level agents, user-level skills, package-bundled agents, and global npm package skills continue to load before project trust is granted.
-
-### Child Subagent Trust Mirroring
-
-Child subagent processes mirror the parent trust decision. Trusted parent contexts launch child Pi with `--approve`; untrusted parent contexts launch child Pi with `--no-approve`. This prevents non-interactive child runs from silently escalating trust into a project the user has not approved. Configure project-local Pi resources only for repositories you trust.
+User-level skills and global npm package skills continue to load before project trust is granted. Project agent discovery for delegated runs is owned by the pi-subagents package, which applies its own trust handling when it launches child processes; this extension no longer launches children itself. Configure project-local Pi resources only for repositories you trust.
 
 ### Slash Command Registration
 
-Trusting a project does **not** automatically register project-local interactive entrypoint agents as slash commands. Slash command registration is wired to user-level and package-bundled entrypoint agents, so custom slash commands should continue to be installed at the user level (for example, `~/.pi/agent/agents/sp-*.md`) or as package-bundled entrypoints, even when a project is trusted. If a future version wires trusted-project command registration, this section will be updated. Until then, project-level entrypoint agents can still be invoked through entry-skill workflows but will not be listed in the slash-command palette.
+Slash commands are registered from the package-bundled `agents-entries` directory (the four bundled entrypoints). In 2.0.0 the extension does not scan user-level or project-level agent files for entrypoints, so new slash commands cannot be added from user files; command *behavior flags* can still be overridden in `config.json` for the bundled commands.
 
 ## Configuration Keys
 
@@ -105,8 +125,8 @@ Configures the Superpowers workflow.
 | Key | Description |
 |---|---|
 | `commands` | Map of command behavior presets. Each preset has per-command policy booleans. Slash commands are registered from interactive entrypoint agents; `config.json` only controls behavior flags for existing entrypoint commands. |
-| `extensions` | Array of local extension paths or Pi extension source specs that every subagent receives. Implicit Pi extension discovery is disabled by default; add extensions here for child Pi processes. |
-| `tools` | Array of tool names or tool extension paths appended to every subagent after role-specific tool policy. Use this for shared tools you do not want to repeat in every agent frontmatter file. |
+| `extensions` | **Accepted but inactive in 2.0.0.** Still validated and stored for compatibility; child extension loading is owned by pi-subagents. |
+| `tools` | **Accepted but inactive in 2.0.0.** Still validated and stored; the bundled default documents the common read-only baseline. Child capabilities come from role agent frontmatter. |
 | `modelTiers` | Maps abstract tier names (`cheap`, `balanced`, `max`, plus any custom tiers) to concrete model configs. A tier `model` (or string-shorthand tier) may be the special value `"default"` to follow the current session model. |
 | `roleTiers` | Maps managed role agent names (`sp-recon`, `sp-research`, `sp-implementer`, `sp-review`, `sp-debug`) to `modelTiers` tier names. At config load the mapping is reconciled idempotently into pi-subagents' `subagents.agentOverrides` in the user Pi settings file (`~/.pi/agent/settings.json`). A tier resolving `model: "default"` without a `thinking` level writes no override for that role. |
 | `interceptSkillCommands` | List of skill names intercepted for Superpowers entry (`brainstorming`, `writing-plans`). |
@@ -114,78 +134,19 @@ Configures the Superpowers workflow.
 
 Built-in Superpowers roles normally use their frontmatter tier from `modelTiers`. The root dispatcher omits `model` and `tasks[].model` unless the user explicitly requests a one-off model override.
 
-### Extension Allowlist
+### Child Capability Keys (`extensions`, `tools`)
 
-Subagents run with implicit Pi extension discovery disabled by default. Configure `superagents.extensions` as a global list of extensions that every subagent should receive:
-
-```json
-{
-  "superagents": {
-    "extensions": [
-      "./src/extension/custom-subagent-tools.ts",
-      "npm:@sting8k/pi-vcc"
-    ]
-  }
-}
-```
-
-Local extension entries must point to existing files or directories when the subagent starts. Relative paths resolve from the subagent runtime working directory; use absolute paths for local extensions outside the project. Missing local paths cause subagent launch to fail before Pi starts and include the config source in the error.
-
-Package and remote entries should use normal Pi `-e` source prefixes such as `npm:`, `git:`, `https:`, or `ssh:`. These sources pass through to child Pi unchanged, and child Pi resolves, installs, and loads them through its normal extension resolver. Bare package names such as `@scope/package` are treated as local paths; use `npm:@scope/package` for npm packages.
-
-Agent frontmatter can append additional extensions per-agent using the `extensions` field, which is additive to the global list. Extensions declared in agent frontmatter are appended to the global `extensions` array at session launch.
-
-> [!NOTE]
-> Project agent frontmatter `extensions:` entries are also subject to [Project Trust](#project-trust) and are ignored when the parent Pi context has not trusted the project.
-
-### Global Tools
-
-Configure `superagents.tools` as a global list of tool names or tool extension paths that every subagent should receive:
-
-```json
-{
-  "superagents": {
-    "tools": ["read", "grep", "find", "ls", "./tools/shared-tool.ts"]
-  }
-}
-```
-
-These tools are appended after each role's normal tool policy and de-duplicated while preserving order. The bundled default config provides the common read-only baseline (`read`, `grep`, `find`, `ls`) globally, so built-in role agents only list extra tools such as `bash` or `write` in frontmatter. Existing agent `tools:` frontmatter still defines that agent's baseline extras; `superagents.tools` saves you from repeating common additions. Path-like entries such as `./tools/shared-tool.ts` are passed through Pi's normal extension/tool resolver, so they must resolve under the same rules described for [Extension Allowlist](#extension-allowlist).
-
-Bounded Superpowers roles still cannot receive delegation tools such as `subagent` through this setting; those entries are filtered by policy for bounded roles. Child lifecycle tools (`subagent_done`, `caller_ping`) are managed by pi-subagents.
-
-> [!NOTE]
-> Child subagent trust mirroring is governed by [Project Trust](#project-trust): trusted parent contexts launch child Pi with `--approve`; untrusted parent contexts launch child Pi with `--no-approve`.
+`superagents.extensions` and `superagents.tools` are legacy keys from the hand-written subagent core. In 2.0.0 they are still validated (array of non-empty strings) and stored, so copied configs keep working, but they no longer inject anything: pi-subagents launches the children and resolves each child's extensions and tools from the role agent frontmatter plus its own policy. See [Accepted-but-inactive Keys](#accepted-but-inactive-keys).
 
 ### Entrypoint Agent Frontmatter
 
-Interactive entrypoint agent files own the slash command metadata (name, description, command name, entry skill) and define root lifecycle skills. `config.json` only controls behavior flags.
-
-Create a custom command by adding an entrypoint agent file. Example:
-
-`~/.pi/agent/agents/sp-review.md`
-
-```yaml
----
-name: sp-review
-description: Review code through the Superpowers workflow
-kind: entrypoint
-execution: interactive
-command: sp-review
-entrySkill: using-superpowers
-skills: verification-before-completion, receiving-code-review
----
-
-Review code and produce actionable findings.
-```
-
-Matching behavior flags in `config.json`:
+Interactive entrypoint agent files own the slash command metadata (name, description, command name, entry skill) and define root lifecycle skills. `config.json` only controls behavior flags. In 2.0.0 entrypoints are loaded from the package-bundled `agents-entries` directory only (non-recursively), so the bundled command set is fixed; you can still override the behavior flags of those commands:
 
 ```json
 {
   "superagents": {
     "commands": {
-      "sp-review": {
+      "sp-implement": {
         "useSubagents": false,
         "useTestDrivenDevelopment": false
       }
@@ -193,6 +154,8 @@ Matching behavior flags in `config.json`:
   }
 }
 ```
+
+A preset for a command name that has no bundled entrypoint produces a warning at config load; it does not register a new slash command.
 
 ### Command Behavior Presets
 
@@ -206,8 +169,8 @@ Each command preset in `config.json` supports these behavior keys:
 | `usePlannotator` | Enable Plannotator browser review at approval points. |
 | `taskScheduling` | `"sequential"` (default) or `"parallel"` to opt into parallel Task scheduling. Config-only; not a slash-command token. |
 | `reviewCadence` | `"per-task"` uses upstream task review/re-review gates; `"final-only"` rejects those scopes and permits only a single `Review scope: branch` dispatch after all Tasks. Config-only per command. |
-| `worktrees.enabled` | Use git worktree isolation for parallel tasks. |
-| `worktrees.root` | Directory for worktrees (default: system temp). |
+| `worktrees.enabled` | Policy gate for pi-subagents worktree isolation on parallel runs (`worktree: true` launch field). Parallel scheduling requires `useSubagents: true` and `worktrees.enabled: true`. |
+| `worktrees.root` | **Accepted but inactive in 2.0.0.** pi-subagents owns managed-worktree placement. |
 
 Command metadata (`description`, `entrySkill`) was moved to entrypoint agent frontmatter. Adding or editing command metadata requires adding or editing an `agents/*.md` entrypoint file.
 
@@ -219,7 +182,7 @@ Parallel mode is rejected before dispatch if the active command preset does not 
 
 The bundled implementation commands use `reviewCadence: "per-task"`, preserving the upstream review/fix loop. Set a command to `"final-only"` to reject `Review scope: task` and `Review scope: re-review` calls and permit only one final `Review scope: branch` call after all Tasks. Here, `branch` means the whole-plan diff and does not require a feature branch. When implementation runs on `main`, the controller records `HEAD` before Task 1 and reviews that base through final `HEAD` instead of using `git merge-base main HEAD`.
 
-Bundled `/sp-implement-parallel` preset:
+Bundled `/sp-implement-parallel` preset (note the default `worktrees.enabled: false` — enable it for worktree-isolated parallel runs):
 
 ```json
 {
@@ -229,34 +192,26 @@ Bundled `/sp-implement-parallel` preset:
         "taskScheduling": "parallel",
         "reviewCadence": "per-task",
         "useSubagents": true,
-        "worktrees": { "enabled": true }
+        "worktrees": { "enabled": false }
       }
     }
   }
 }
 ```
 
-When preflight passes, Pi Superagents controls dependency-ready waves, persistent per-Task worktrees, and Task-number integration. `"per-task"` cadence follows the upstream task/re-review/final loop; `"final-only"` integrates successful Tasks before one whole-plan review. See [Skills Reference](skills.md#parallel-sdd-task-scheduling) for the dispatch contract and the [Worktree Isolation](worktrees.md#two-kinds-of-parallel-worktree) reference for the persistent worktree lifecycle.
+When preflight passes, the root session controller drives dependency-ready waves and Task-number integration; worktree isolation for each parallel wave is performed by pi-subagents through its `worktree: true` launch field. `"per-task"` cadence follows the upstream task/re-review/final loop; `"final-only"` integrates successful Tasks before one whole-plan review. See the [Skills Reference](skills.md#parallel-sdd-task-scheduling) for the dispatch contract and the [Worktree Isolation](worktrees.md) reference for the lifecycle.
 
 ## Inline Role Output
 
 Superpowers role agents return their findings through Pi tool results. For SDD runs, the selected upstream `subagent-driven-development` skill is authoritative for plan-scoped workspace paths, ledger and handoff files, review/fix loops, and final cleanup; Pi Superagents does not duplicate those mechanics in its generated prompt.
 
-Execution artifacts are still available when `artifacts` is enabled. Those files are written to the session artifact directory for debugging and truncation recovery, not to the repository root.
+## Result Visibility
 
-## Compact Inline Subagent Results
-
-Subagent tool results are rendered inline in the Pi conversation as compact, width-bounded lines. A collapsed view shows the subagent name, runtime-confirmed model label, task, status, and live activity (e.g., current tool). Clicking or expanding the result reveals concise details: model, thinking level when available, skills, recent tools, output preview, errors, and artifact paths. This keeps long-running Superpowers workflows readable without scrolling through verbose JSON or full Markdown output. The result preview is bounded; the full conversation turns live in the child session and in the session artifact directory when artifacts are enabled.
-
-The compact renderer is active for all `subagent` tool results produced by `pi-superagents`. `/subagents-status` remains available for inspecting active or recently completed runs in a dedicated overlay, including the runtime-confirmed model and separate thinking level when available.
-
-## Run History
-
-Completed subagent runs are stored as JSONL at `~/.pi/agent/run-history.jsonl` so `/subagents-status` can show recent runs across sessions. Inline rows use live progress/result metadata, and run history stores the child Pi-reported model separately from the effective thinking level so the overlay can confirm actual model routing instead of only showing configured defaults. Set `PI_SUPERAGENTS_RUN_HISTORY_PATH` to an absolute file path when you need to isolate run history, for example in tests or sandboxed sessions where the default path is read-only or shared.
+`subagent` tool results are rendered by the pi-subagents package (inline result rendering plus its status UI for active and recent runs). pi-superagents no longer ships the compact renderer, run-history store, or the `/subagents-status` overlay from earlier releases.
 
 ## Common Override Examples
 
-Augment the built-in `sp-implement` with custom worktree settings:
+Enable worktree isolation for the built-in implement command (a policy gate for pi-subagents `worktree: true` launches; the `root` key remains accepted but inactive):
 
 ```json
 {
@@ -264,8 +219,7 @@ Augment the built-in `sp-implement` with custom worktree settings:
     "commands": {
       "sp-implement": {
         "worktrees": {
-          "enabled": true,
-          "root": ".worktrees"
+          "enabled": true
         }
       }
     }
@@ -287,32 +241,15 @@ Enable Plannotator for the built-in brainstorm command:
 }
 ```
 
-If `root` is inside your repository, it must be ignored by git.
-
 ## Custom Commands
 
-Create a custom slash command by adding an interactive entrypoint agent markdown file:
-
-```yaml
----
-name: sp-lean
-description: Lean Superpowers without subagents
-kind: entrypoint
-execution: interactive
-command: sp-lean
-entrySkill: using-superpowers
----
-
-Lean entrypoint for Superpowers workflows.
-```
-
-Optional behavior flags in `config.json`:
+In 2.0.0 slash commands come from the package-bundled `agents-entries` directory, so custom slash commands cannot be added from user files. You can still override behavior flags for the four bundled commands in `config.json` (for example, disabling subagents and TDD for a leaner `sp-implement` run):
 
 ```json
 {
   "superagents": {
     "commands": {
-      "sp-lean": {
+      "sp-implement": {
         "useSubagents": false,
         "useTestDrivenDevelopment": false,
         "worktrees": {
@@ -324,9 +261,7 @@ Optional behavior flags in `config.json`:
 }
 ```
 
-Command names must match `superpowers-<name>` or `sp-<name>` (lowercase alphanumeric and hyphens), and each behavior block must have a matching interactive entrypoint agent to register a slash command.
-
-Agent frontmatter may declare `session-mode: standalone | lineage-only | fork`. Built-in bounded roles ship with `lineage-only`.
+Command names must match `superpowers-<name>` or `sp-<name>` (lowercase alphanumeric and hyphens). A preset for a name with no bundled entrypoint produces a config warning and registers nothing. Bounded role context is fixed to isolated `fresh` contexts by the role agents' `defaultContext` frontmatter; the `session-mode` frontmatter field from earlier releases no longer exists.
 
 ## Model Tiers
 
@@ -344,7 +279,7 @@ Superpowers agents use abstract model tiers. Define tiers in your configuration:
 }
 ```
 
-The `/sp-settings` thinking picker uses the levels Pi reports for the selected model. The extension maintains no thinking-level allowlist; configured values are passed to Pi for runtime validation.
+The extension maintains no thinking-level allowlist; configured values are passed to Pi for runtime validation (levels are reported by Pi for the selected model).
 
 The `thinking` key is optional.
 
@@ -371,9 +306,7 @@ Use the special model value `"default"` in a tier's `model` field (or as a strin
 
 The same `"default"` value is accepted as a one-off `model` override when invoking the `subagent` tool, so a single delegated run can follow the session model without editing the config.
 
-You can edit model tier mappings during an active PI session with `/sp-settings`. The model picker reads PI's authenticated model registry, supports type-to-search filtering by provider, ID, or display name (including names containing `q`), scrolls keyboard selection through the full filtered model list, then asks for the tier thinking level. Successful tier edits write the selected `provider/model` and optional `thinking` value to `config.json` and apply to future Superpowers subagents immediately. Tier edits never retroactively re-target an already-running child; a child Pi process keeps the model it launched with until that run completes.
-
-`/sp-settings` also edits command-scoped workflow toggles. Use `c` to select a command, then toggle `p` for Plannotator, `s` for subagents, `t` for TDD, or `w` for worktrees on that selected command preset. This avoids writing Plannotator or TDD settings into unrelated command presets.
+Model tier mappings and command-scoped workflow toggles are edited directly in `config.json` (the `/sp-settings` overlay from earlier releases is removed in 2.0.0). Edits take effect when the extension next loads config; the reconciler then re-writes `subagents.agentOverrides` in the user Pi settings file, so new child runs pick up the model and thinking level while already-running children keep the model they launched with. See [Tier Mapping](#tier-mapping-roltiers--subagentsagentoverrides) for the mapping mechanics and managed-field ownership rules.
 
 ## Opt-in-only Superpowers
 
@@ -432,11 +365,9 @@ Before changing package metadata, install behavior, or default configuration fil
 
 Pi discovers skills dynamically from the installed Superpowers package; Pi Superagents does not maintain a skill registry. Skill selection inside an explicit workflow is trigger-driven via `using-superpowers`. Do not preload domain skills through command config. Entrypoint `skills` are reserved for lifecycle/root skills with explicit trigger points.
 
-## Status and Settings
+## Status and Diagnostics
 
-Use `/subagents-status` to inspect active and recent subagent runs (`Ctrl+Alt+S`), including runtime-confirmed model labels, thinking levels, resolved skills, and warnings.
-
-Use `/sp-settings` to inspect workflow settings and config diagnostics. In the settings overlay, `c` cycles the selected command; boolean toggles apply to that command only.
+Subagent run status is owned by the pi-subagents package (inline result rendering plus its status UI); pi-superagents no longer ships the `/subagents-status` overlay or the `Ctrl+Alt+S` shortcut. Config diagnostics are shown as a one-shot notification when Pi starts, and can be checked from the shell with `npx @teelicht/pi-superagents --check-config`.
 
 ## Superpowers Workflow Commands
 
@@ -452,7 +383,7 @@ Run implementation through the Superpowers workflow:
 
 **Inline tokens:** `lean`, `full`, `tdd`, `direct`, `subagents`, `no-subagents`
 
-Root prompts now instruct delegated Superpowers calls to pass the resolved `useTestDrivenDevelopment` value explicitly. This prevents custom commands such as `sp-lean` from accidentally inheriting another command's TDD setting when they delegate to `sp-implementer`. If a direct `subagent` tool call omits the parameter entirely, the runtime does not inject TDD by default.
+Generated root prompts instruct delegated implementation dispatches to begin the task text with the line `Implementer mode: tdd` or `Implementer mode: direct`, matching the resolved `useTestDrivenDevelopment` value for the active command. TDD mode rides in the task text, not in a tool argument, so each dispatch carries exactly the mode the active command resolved to.
 
 `/sp-implement` stays sequential by default. The scheduling mode is not an inline token.
 
