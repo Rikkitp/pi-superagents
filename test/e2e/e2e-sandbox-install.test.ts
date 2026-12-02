@@ -3,7 +3,10 @@
  *
  * Uses pi-test-harness verifySandboxInstall() to ensure the published package
  * can be installed cleanly with the package directory layout and loads
- * expected extensions/tools.
+ * expected extensions/tools. In pi-subagents 0.90 this is a two-package install:
+ * our package (from the local pack) plus `pi-subagents` (from the registry via
+ * the existing `isNpmRegistryUnavailable` skip logic, or from the local
+ * `node_modules/pi-subagents` tarball if the harness supports local tarballs).
  */
 
 import assert from "node:assert/strict";
@@ -16,6 +19,7 @@ import { tryImport } from "../support/helpers.ts";
 const harness = await tryImport<any>("@marcfargas/pi-test-harness");
 const available = !!harness;
 const PACKAGE_DIR = path.resolve(".");
+// `subagent` is now registered by pi-subagents (not by our thin layer).
 const EXPECTED_TOOLS = ["subagent", "superpowers_plan_review", "superpowers_spec_review"];
 
 interface PackageManifest {
@@ -113,6 +117,9 @@ void describe("sandbox install", { skip: !available ? "pi-test-harness not avail
 		if (installDir) {
 			assert.ok(fs.existsSync(path.join(installDir, "config.example.json")), "config.example.json should be installed");
 			assert.equal(fs.existsSync(path.join(installDir, "config.json")), false, "config.json should not be a packaged file");
+			// Our role agents ship in the package and are discoverable by pi-subagents
+			// through `pi-subagents.agents` once the sandbox profile loads.
+			assert.ok(fs.existsSync(path.join(installDir, "agents")), "our agents/ dir should be installed (discoverable via pi-subagents.agents)");
 		}
 	});
 });

@@ -175,3 +175,90 @@ void describe("subagent tool — single execution", { skip: !available ? "pi-tes
 		assert.match(details.results?.[0]?.error ?? "", /Agent crashed hard/);
 	});
 });
+
+void describe("subagent tool — parallel dispatch", { skip: !available ? "pi-test-harness not available" : undefined }, () => {
+	const { createTestSession, when, calls, says } = harness;
+	let t: any;
+	let userConfigSnapshot: UserConfigSnapshot | undefined;
+
+	beforeEach(() => {
+		userConfigSnapshot = installValidUserConfigForTest();
+	});
+
+	afterEach(() => {
+		t?.dispose();
+		mockPi?.reset();
+		restoreUserConfigAfterTest(userConfigSnapshot);
+		userConfigSnapshot = undefined;
+	});
+
+	void it("executes parallel agents and returns both outputs", async () => {
+		// pi-subagents 0.90 parallel dispatch shape (Appendix A row D): the model-
+		// facing schema nests tasks under `args` alongside `workflow: "parallel"`.
+		mockPi?.onCall({ output: "parallel-child-output" });
+
+		t = await createTestSession({
+			extensions: [EXTENSION],
+			mockTools: { bash: "ok", read: "ok", write: "ok", edit: "ok" },
+		});
+
+		writeTestAgents(t.cwd, [{ name: "worker-a" }, { name: "worker-b" }]);
+
+		await t.run(
+			when("Run parallel agents", [
+				calls("subagent", {
+					workflow: "parallel",
+					args: {
+						tasks: [
+							{ agent: "worker-a", task: "do a" },
+							{ agent: "worker-b", task: "do b" },
+						],
+					},
+				}),
+				says("The parallel run finished."),
+			]),
+		);
+
+		const results = t.events.toolResultsFor("subagent");
+		assert.equal(results.length, 1, "parallel subagent call should produce one tool result");
+		const details = results[0].details as SubagentToolDetails;
+		assert.equal(details.mode, "parallel", "parallel dispatch should report mode parallel");
+		// Both child outputs must be present — assert 2 entries, not just 1.
+		assert.equal(details.results?.length, 2, "parallel dispatch should return both child results");
+		for (const result of details.results ?? []) {
+			assert.ok(result.error == null || result.exitCode === 0, `each child should succeed: ${JSON.stringify(result)}`);
+		}
+	});
+});
+
+void describe("superpowers_spec_review tool — fail-soft", { skip: !available ? "pi-test-harness not available" : undefined }, () => {
+	const { createTestSession, when, calls, says } = harness;
+	let t: any;
+	let userConfigSnapshot: UserConfigSnapshot | undefined;
+
+	beforeEach(() => {
+		userConfigSnapshot = installValidUserConfigForTest();
+	});
+
+	afterEach(() => {
+		t?.dispose();
+		mockPi?.reset();
+		restoreUserConfigAfterTest(userConfigSnapshot);
+		userConfigSnapshot = undefined;
+	});
+
+	void it("falls back to text-based review when Plannotator is unavailable", async () => {
+		t = await createTestSession({
+			extensions: [EXTENSION],
+			mockTools: { bash: "ok", read: "ok", write: "ok", edit: "ok" },
+		});
+
+		await t.run(when("Review a spec without Plannotator", [calls("superpowers_spec_review", { specContent: "# A spec\nSome requirements here." }), says("The review completed.")]));
+
+		const results = t.events.toolResultsFor("superpowers_spec_review");
+		assert.equal(results.length, 1, "spec review tool should respond");
+		// Fail-soft fallback wording emitted when the Plannotator dependency is absent.
+		assert.ok(!results[0].isError, `should not be an error: ${results[0].text}`);
+		assert.match(results[0].text, /Continue with the normal/, "fail-soft fallback wording should be present");
+	});
+});
