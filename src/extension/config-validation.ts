@@ -91,11 +91,11 @@ const REMOVED_SUPERAGENTS_KEYS: Record<string, { code: string; message: string }
 const REMOVED_COMMAND_PRESET_KEYS: Record<string, { code: string; message: string }> = {
 	description: {
 		code: "removed_key",
-		message: "was moved to entrypoint agent frontmatter. Add or edit an agents/*.md entrypoint instead.",
+		message: "was moved to entrypoint agent frontmatter. Add or edit an agents-entries/*.md entrypoint instead.",
 	},
 	entrySkill: {
 		code: "removed_key",
-		message: "was moved to entrypoint agent frontmatter. Add or edit an agents/*.md entrypoint instead.",
+		message: "was moved to entrypoint agent frontmatter. Add or edit an agents-entries/*.md entrypoint instead.",
 	},
 };
 
