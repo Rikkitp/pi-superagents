@@ -371,26 +371,28 @@ Expected: PASS.
 - Consumes: Appendix A; packed package with `pi-subagents` hard dependency; `pi-subagents.agents: ["./agents"]`
 - Produces: green `pnpm run test:e2e` (harness-unavailable or npm-registry-unavailable → existing skip behavior, not failure)
 
-- [ ] **Step 1: `e2e-sandbox-install.test.ts`**
+- [x] **Step 1: `e2e-sandbox-install.test.ts`**
 
 Sandbox install now installs **both** packages (ours from the local pack; `pi-subagents` from the registry with the existing `isNpmRegistryUnavailable` skip logic, or from the local `node_modules/pi-subagents` tarball if the harness supports local tarballs — implementer's choice, documented in the test header). `EXPECTED_TOOLS = ["subagent", "superpowers_plan_review", "superpowers_spec_review"]` (`subagent` now registered by pi-subagents). Keep the manifest assertions; add: installed profile contains our `agents/` dir discoverable via `pi-subagents.agents`.
 
-- [ ] **Step 2: `e2e-sandbox.test.ts`**
+- [x] **Step 2: `e2e-sandbox.test.ts`**
 
 Load both extensions (ours + pi-subagents' entry from `node_modules`) in one `createTestSession`. Assert: extension loads without errors; all three tools registered; a scripted model call `subagent({ agent: "sp-recon", task: "..." })` returns a non-error tool result (child handled by the existing mock-pi mechanism — adapt `mock-pi.ts` to pi-subagents 0.90's spawn mechanism if its child protocol differs; record any harness wiring change in the test header).
 
-- [ ] **Step 3: `e2e-tool.test.ts`** — three smokes (same harness):
+- [x] **Step 3: `e2e-tool.test.ts`** — three smokes (same harness):
 
 - Single dispatch: `subagent({ agent: "sp-recon", task })` → result text contains the mocked child output.
 - Parallel dispatch: `subagent({ tasks: [{ agent, task }, { agent, task }], <parallel fields per Appendix A> })` → both child outputs present in the result (assert 2 results/entries, not just 1).
 - Spec review fail-soft: scripted model call `superpowers_spec_review({ specContent: "..." })` with Plannotator unavailable → result text contains "Continue with the normal" (fail-soft fallback wording from the tool).
 
-- [ ] **Step 4: Verify**
+- [x] **Step 4: Verify**
 
 Run: `pnpm run test:e2e`
 Expected: PASS (or harness/registry skip with reason printed). If the sandbox cannot drive pi-subagents' child spawn at all, keep Steps 2–3 at the registration + fail-soft level, record the gap in Appendix A, and note that full dispatch verification moves to manual acceptance (spec step 3).
 
-- [ ] **Step 5: Commit** `git add -A && git commit -m "test(e2e): sandbox smoke for two-package install and pi-subagents dispatch"`
+*(State: harness `@marcfargas/pi-test-harness` not installed — needs network — so e2e skip-clean (`tests 0, pass 0, fail 0`, all suites skipped with reason). Adapted: sandbox-install adds our agents/ assertion; sandbox loads both extensions + asserts 3 tools register + single dispatch; tool tests add parallel dispatch (Appendix A shape `{workflow:"parallel", args:{tasks:[...]}}`, asserting 2 child results) and spec-review fail-soft `/Continue with the normal/`. Skip guard preserved on every harness-dependent block. Parallel/spec-review assertions structurally correct vs Appendix A but unexecuted → full dispatch verification is manual per Step 4 guidance.)*
+
+- [x] **Step 5: Commit** `git add -A && git commit -m "test(e2e): sandbox smoke for two-package install and pi-subagents dispatch"`
 
 ---
 
