@@ -21,6 +21,7 @@ interface ToolResult {
 
 interface RegisteredTool {
 	name: string;
+	description: string;
 	execute(id: string, params: Record<string, unknown>, signal: AbortSignal | undefined, onUpdate: unknown, ctx: ReturnType<typeof createCtx>): Promise<ToolResult>;
 }
 
@@ -150,6 +151,7 @@ void describe("superpowers_plan_review tool", () => {
 		const mock = await loadExtensionWithPlannotatorEnabled();
 		const tool = mock.tools.get("superpowers_plan_review");
 		assert.ok(tool, "expected superpowers_plan_review tool to be registered");
+		assert.match(tool.description, /after the full writing-plans Self-Review checklist has been run, with findings fixed inline/);
 
 		mock.pi.events.on("plannotator:request", (request) => {
 			const typedRequest = request as {
@@ -361,6 +363,7 @@ void describe("superpowers_spec_review tool", () => {
 		const mock = await loadExtensionWithPlannotatorEnabled();
 		const tool = mock.tools.get("superpowers_spec_review");
 		assert.ok(tool, "expected superpowers_spec_review tool to be registered");
+		assert.match(tool.description, /and the full upstream brainstorming Builder check is complete/);
 
 		mock.pi.events.on("plannotator:request", (request) => {
 			const typedRequest = request as {

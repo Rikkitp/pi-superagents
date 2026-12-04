@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Named the upstream pre-review steps (brainstorming Builder check, writing-plans Self-Review) as explicit full-run preconditions in the Plannotator review contract and both review tool descriptions: a watered-down run or a claim of having done them does not count; upstream "general-purpose subagent" references now map to the `sp-research` role.
 - Raised the Plannotator plan/spec review timeout from 10 minutes to 2 hours, so long reviews no longer fall back to text-based approval.
 - Removed dead internal code (unused helpers, imports, constants, and types) and fixed outstanding lint/format issues; no behavioral changes.
 

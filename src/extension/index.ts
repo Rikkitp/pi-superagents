@@ -385,7 +385,8 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	const planReviewTool: ToolDefinition<typeof SuperpowersPlanReviewParams, Details> = {
 		name: "superpowers_plan_review",
 		label: "Superpowers Plan Review",
-		description: "Send the final Superpowers implementation plan through the optional Plannotator browser review bridge. Use only at the normal plan approval point.",
+		description:
+			"Send the final Superpowers implementation plan through the optional Plannotator browser review bridge. Use only at the normal plan approval point, after the full writing-plans Self-Review checklist has been run, with findings fixed inline.",
 		parameters: SuperpowersPlanReviewParams,
 		execute(_id, params, _signal, _onUpdate, ctx) {
 			return executeSuperpowersPlanReview(params as { planContent?: string; planFilePath?: string }, ctx);
@@ -395,7 +396,8 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	const specReviewTool: ToolDefinition<typeof SuperpowersSpecReviewParams, Details> = {
 		name: "superpowers_spec_review",
 		label: "Superpowers Spec Review",
-		description: "Send the final saved Superpowers brainstorming spec through the optional Plannotator browser review bridge. Use only after the saved brainstorming spec exists.",
+		description:
+			"Send the final saved Superpowers brainstorming spec through the optional Plannotator browser review bridge. Use only after the saved brainstorming spec exists and the full upstream brainstorming Builder check is complete.",
 		parameters: SuperpowersSpecReviewParams,
 		execute(_id, params, _signal, _onUpdate, ctx) {
 			return executeSuperpowersSpecReview(params as { specContent?: string; specFilePath?: string }, ctx);

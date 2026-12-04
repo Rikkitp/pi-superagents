@@ -101,6 +101,8 @@ Work briefs for bounded roles are delivered as packet files under `<session-arti
 
 These tools are registered for root Superpowers workflows and are used by the prompt contract when Plannotator review is enabled. They are not general-purpose delegation tools.
 
+The root prompt contract treats each review tool as the final gate of its workflow phase: call `superpowers_spec_review` only after the full upstream brainstorming Builder check is complete, and `superpowers_plan_review` only after the full writing-plans Self-Review has been run with its findings fixed inline. A watered-down run of a pre-review step, or merely claiming it was done, does not count as having run it. Upstream references to a general-purpose subagent (for example the Builder check) map to the `sp-research` role in this runtime.
+
 ### `superpowers_plan_review`
 
 | Param | Type | Description |
