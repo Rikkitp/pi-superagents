@@ -48,6 +48,13 @@ void describe("Superpowers root prompt", () => {
 		assert.match(prompt, /superpowers_spec_review/);
 		assert.match(prompt, /returns rejected, treat the response as review feedback, revise the artifact, save it, and resubmit/);
 		assert.match(prompt, /If the tool returns unavailable, show one concise warning/);
+		assert.match(prompt, /The review tool is the final gate of its workflow phase/);
+		assert.match(prompt, /Call `superpowers_spec_review` only after the full upstream brainstorming Builder check is complete/);
+		assert.match(prompt, /dispatched with `builder-check-prompt.md` and its findings incorporated into the spec/);
+		assert.match(prompt, /Call `superpowers_plan_review` only after the full writing-plans Self-Review has been run/);
+		assert.match(prompt, /every check in the checklist executed against the saved plan and its findings fixed inline/);
+		assert.match(prompt, /does not count as having run it/);
+		assert.match(prompt, /map to the `sp-research` role in this runtime/);
 		assert.doesNotMatch(prompt, /exactly once/);
 		assert.match(prompt, /must use the `subagent` tool/);
 		assert.match(prompt, /pass `useTestDrivenDevelopment: true` in every `subagent` call/);
@@ -84,6 +91,7 @@ void describe("Superpowers root prompt", () => {
 		assert.match(prompt, /sessionMode: fork/);
 		assert.match(prompt, /using-superpowers could not be resolved/);
 		assert.match(prompt, /Plannotator browser review is DISABLED/);
+		assert.doesNotMatch(prompt, /final gate of its workflow phase/);
 		assert.doesNotMatch(prompt, /superpowers_plan_review/);
 		assert.doesNotMatch(prompt, /superpowers_spec_review/);
 		assert.doesNotMatch(prompt, /Task tracking is the responsibility/);
@@ -146,6 +154,7 @@ void describe("Superpowers root prompt", () => {
 		assert.match(prompt, /Plannotator browser review is ENABLED/);
 		assert.match(prompt, /superpowers_spec_review/);
 		assert.match(prompt, /superpowers_plan_review/);
+		assert.match(prompt, /map to the `sp-research` role in this runtime/);
 		assert.doesNotMatch(prompt, /Overlay skills:/);
 	});
 
@@ -175,6 +184,8 @@ void describe("Superpowers root prompt", () => {
 		assert.match(prompt, /BRAINSTORM BODY/);
 		assert.match(prompt, /superpowers_spec_review/);
 		assert.match(prompt, /superpowers_plan_review/);
+		assert.match(prompt, /upstream brainstorming Builder check is complete/);
+		assert.match(prompt, /map to the `sp-research` role in this runtime/);
 		assert.doesNotMatch(prompt, /Overlay skills:/);
 		assert.doesNotMatch(prompt, /saved brainstorming spec/);
 	});
