@@ -17,7 +17,7 @@
         "useSubagents": true,
         "useTestDrivenDevelopment": true,
         "useBranches": true,
-        "worktrees": { "enabled": false, "root": null }
+        "worktrees": { "enabled": true, "root": null }
       },
       "sp-brainstorm": {
         "usePlannotator": true
