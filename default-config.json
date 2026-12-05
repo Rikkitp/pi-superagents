@@ -28,7 +28,8 @@
     },
     "modelTiers": {
       "cheap": {
-        "model": "default"
+        "model": "default",
+        "thinking": "low"
       },
       "balanced": {
         "model": "default",
@@ -36,7 +37,7 @@
       },
       "max": {
         "model": "default",
-        "thinking": "high"
+        "thinking": "xhigh"
       }
     },
     "interceptSkillCommands": ["brainstorming", "writing-plans"],
