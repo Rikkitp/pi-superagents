@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Updated the shipped-config tests to match the v1.15.0 defaults (dedicated branches enabled, direct interception of `brainstorming`/`writing-plans` by default) and made the two symlink-dependent git-skill tests skip where the OS refuses symlink creation (e.g. Windows without developer mode).
+
 ## [1.15.0] - 2026-12-05
 
 - Named the upstream pre-review steps (brainstorming Builder check, writing-plans Self-Review) as explicit full-run preconditions in the Plannotator review contract and both review tool descriptions: a watered-down run or a claim of having done them does not count; upstream "general-purpose subagent" references now map to the `sp-research` role.

@@ -29,6 +29,28 @@ function makeTempDir(prefix: string): string {
 }
 
 /**
+ * Probe whether the current user may create symlinks (Windows requires
+ * developer mode or elevation; other platforms normally allow it).
+ * Symlink-dependent tests skip with a reason when it is not available.
+ *
+ * @returns Skip reason string when symlinks cannot be created, undefined otherwise.
+ */
+function symlinkSkipReason(): string | undefined {
+	try {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-symlink-probe-"));
+		tempDirs.push(dir);
+		const target = path.join(dir, "target");
+		fs.mkdirSync(target);
+		fs.symlinkSync(target, path.join(dir, "link"));
+		return undefined;
+	} catch {
+		return "symlink creation is not permitted for this user (e.g. Windows without developer mode)";
+	}
+}
+
+const symlinkSkip = symlinkSkipReason();
+
+/**
  * Create a git-installed package fixture. Pi clones git packages, so a
  * `.git` marker (directory for clones, file for worktrees) is always present
  * and the collector uses it to locate the repo root.
@@ -127,7 +149,7 @@ void describe("git package skill path collection", () => {
 		assert.deepEqual(buildGitPackageSkillPathsForTest([gitRoot]).sort(), expected);
 	});
 
-	void it("terminates on symlink cycles and reports each real package once", () => {
+	void it("terminates on symlink cycles and reports each real package once", { skip: symlinkSkip }, () => {
 		const gitRoot = makeTempDir("pi-skills-git-root-");
 
 		const ancestor = path.join(gitRoot, "example.com", "a");
@@ -146,7 +168,7 @@ void describe("git package skill path collection", () => {
 		assert.deepEqual(buildGitPackageSkillPathsForTest([gitRoot]).sort(), expected);
 	});
 
-	void it("does not follow symlinks outside the git install root", () => {
+	void it("does not follow symlinks outside the git install root", { skip: symlinkSkip }, () => {
 		const fixtureRoot = makeTempDir("pi-skills-git-boundary-");
 		const gitRoot = path.join(fixtureRoot, "git");
 		const outsideRepo = makeGitPackageDir(fixtureRoot, "outside-repo");

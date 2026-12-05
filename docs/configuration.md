@@ -67,8 +67,8 @@ Slash commands are registered from interactive entrypoint agent frontmatter, not
 
 | Command | Description | Policy Settings |
 |---|---|---|
-| `sp-implement` | Run an implementation task sequentially through the Superpowers flow | `taskScheduling: "sequential"`, `reviewCadence: "per-task"`, `useSubagents: true`, `useTestDrivenDevelopment: true`, `useBranches: false`, `worktrees: { enabled: false }` |
-| `sp-implement-parallel` | Run dependency-ready implementation Tasks in isolated parallel worktrees | `taskScheduling: "parallel"`, `reviewCadence: "per-task"`, `useSubagents: true`, `useTestDrivenDevelopment: true`, `useBranches: false`, `worktrees: { enabled: true }` |
+| `sp-implement` | Run an implementation task sequentially through the Superpowers flow | `taskScheduling: "sequential"`, `reviewCadence: "per-task"`, `useSubagents: true`, `useTestDrivenDevelopment: true`, `useBranches: true`, `worktrees: { enabled: false }` |
+| `sp-implement-parallel` | Run dependency-ready implementation Tasks in isolated parallel worktrees | `taskScheduling: "parallel"`, `reviewCadence: "per-task"`, `useSubagents: true`, `useTestDrivenDevelopment: true`, `useBranches: true`, `worktrees: { enabled: true }` |
 | `sp-brainstorm` | Brainstorm a task and save a spec, optionally review it with Plannotator | `usePlannotator: true` |
 | `sp-plan` | Plan a task with optional Plannotator plan review | `usePlannotator: true` |
 
